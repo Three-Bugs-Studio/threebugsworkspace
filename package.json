@@ -16,6 +16,8 @@
   },
   "devDependencies": {
     "@commitlint/config-conventional": "^19.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
     "commitlint": "^19.0.0",
     "eslint": "^9.0.0",
     "husky": "^9.0.0",
