@@ -44,27 +44,38 @@ export default function Page() {
 - pnpm >= 9.0.0
 - Docker Desktop & Docker Compose
 
-### Quickstart
-1. Clone the repository and install dependencies:
-   ```bash
-   pnpm install
-   ```
-2. Launch local infrastructure (Postgres, Redis, Mailpit):
-   ```bash
-   pnpm run dev:infrastructure # Or docker compose up -d inside infrastructure/docker
-   ```
-3. Run database migrations & seed dev data:
-   ```bash
-   pnpm --filter database dev:migrate
-   pnpm --filter database dev:seed
-   ```
-4. Start development server:
-   ```bash
-   pnpm run dev
-   ```
-   - Web App: `http://localhost:3000`
-   - API Server & Swagger: `http://localhost:4000/api/docs`
-   - Mailpit Web UI: `http://localhost:8025`
+### Step-by-Step Setup Guide
+
+Follow these steps to run the Three Bugs Workspace environment locally:
+
+#### Step 1: Install Dependencies
+Install all package dependencies in the workspace:
+```bash
+pnpm install
+```
+
+#### Step 2: Spin Up Docker Services
+Launch PostgreSQL, Redis, and Mailpit via Docker Compose:
+```bash
+docker compose -f infrastructure/docker/docker-compose.yml up -d
+```
+
+#### Step 3: Run Database Migrations
+Generate Prisma client and apply the migrations:
+```bash
+pnpm --filter @threebugs/database build
+pnpm --filter @threebugs/database dev:migrate
+```
+
+#### Step 4: Run the Development Servers
+Start Next.js (web frontend) and NestJS (API backend) concurrently:
+```bash
+pnpm run dev
+```
+
+- **Web Frontend**: `http://localhost:3000`
+- **API Server / OpenAPI**: `http://localhost:4000/api/docs`
+- **Mailpit Web UI**: `http://localhost:8025`
 
 ---
 

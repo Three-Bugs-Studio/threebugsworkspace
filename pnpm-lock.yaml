@@ -234,6 +234,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.2.8(react@19.2.8)
+      reicon-react:
+        specifier: ^1.1.302
+        version: 1.1.302(react@19.2.8)
       tailwind-merge:
         specifier: ^2.2.0
         version: 2.6.1
@@ -3149,6 +3152,11 @@ packages:
 
   reflect-metadata@0.2.2:
     resolution: {integrity: sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==}
+
+  reicon-react@1.1.302:
+    resolution: {integrity: sha512-QbBVVe8GDajRbHuWprW2w5n6nDQq9qIM3778ohzbb5SPU+FQJ02mN86RojHfW9KGU1DQGSJei3aEKHwbalcMkw==}
+    peerDependencies:
+      react: '>=16.8.0'
 
   repeat-string@1.6.1:
     resolution: {integrity: sha512-PV0dzCYDNfRi1jCDbJzpW7jNNDRuCOG/jI5ctQcGKt/clZD+YcPS3yIlWuTJMmESC8aevCFmWJy5wjAFgNqN6w==}
@@ -7069,6 +7077,10 @@ snapshots:
       picomatch: 2.3.2
 
   reflect-metadata@0.2.2: {}
+
+  reicon-react@1.1.302(react@19.2.8):
+    dependencies:
+      react: 19.2.8
 
   repeat-string@1.6.1: {}
 
