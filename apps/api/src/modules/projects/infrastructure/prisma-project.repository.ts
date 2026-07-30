@@ -47,7 +47,7 @@ export class PrismaProjectRepository implements IProjectRepository {
     ]);
 
     return {
-      projects: rawList.map((raw) => this.mapToDomain(raw)),
+      projects: rawList.map((raw: any) => this.mapToDomain(raw)),
       total,
     };
   }
