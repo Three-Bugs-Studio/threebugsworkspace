@@ -7,7 +7,7 @@
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
 - **Client Portal**: Dedicated view for agency clients to review deliverables, submit feedback, and track milestones.
 - **Workspace & Org Management**: Multi-tenant organization boundaries with granular Role-Based Access Control (RBAC).
@@ -18,7 +18,7 @@
 
 ---
 
-## 🛠️ Technology Stack
+## Technology Stack
 
 | Layer | Technology |
 | :--- | :--- |
@@ -29,7 +29,7 @@
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```
 apps/
@@ -49,7 +49,7 @@ infrastructure/
 
 ---
 
-## 🚦 Getting Started
+## Getting Started
 
 Read our comprehensive [Development Guide](DEVELOPMENT.md) and [Architecture Guide](ARCHITECTURE.md) to set up your environment.
 
@@ -66,7 +66,7 @@ pnpm run dev
 
 ---
 
-## 🗺️ Future Roadmap
+## Future Roadmap
 
 - [x] Core Workspace, Organization, and Project Management
 - [x] Client Portal & Feedback System
@@ -76,6 +76,6 @@ pnpm run dev
 
 ---
 
-## 📄 License
+## License
 
 Distributed under the Apache License 2.0. See [`LICENSE`](LICENSE) for details.
