@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@threebugs/tsconfig": "workspace:*",
     "typescript": "^5.4.0"
   }
 }
