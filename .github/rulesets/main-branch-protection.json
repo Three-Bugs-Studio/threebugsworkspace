@@ -3,13 +3,7 @@
   "target": "branch",
   "source_type": "Repository",
   "enforcement": "active",
-  "bypass_actors": [
-    {
-      "actor_id": 1,
-      "actor_type": "RepositoryRole",
-      "bypass_mode": "always"
-    }
-  ],
+  "bypass_actors": [],
   "conditions": {
     "ref_name": {
       "include": [
