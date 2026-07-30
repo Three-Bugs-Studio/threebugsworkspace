@@ -1,0 +1,92 @@
+# Three Bugs Workspace - Developer Guide & Engineering Conventions
+
+## 1. Coding & File Conventions
+
+All source code must strictly comply with [`engineeringrule.md`](file:///d:/3bspace/engineeringrule.md).
+
+### File Line Length Constraints
+- **React Components (`*.tsx`)**: Maximum 200 lines.
+- **NestJS / Application Services (`*.service.ts`)**: Maximum 250 lines.
+- **Custom Hooks (`use-*.ts`)**: Maximum 150 lines.
+- **Utility Modules (`*.util.ts`, `*.ts`)**: Maximum 150 lines.
+- **General Rule**: No file may exceed 300 lines under any circumstance. Refactor larger files into focused sub-modules immediately.
+
+### Directory & Barrel Export Rules
+- Every feature directory (`apps/web/src/features/<feature>/`) and backend module directory (`apps/api/src/modules/<module>/`) must maintain clean sub-folders for `components`, `hooks`, `services`, `types`, `schemas`, `utils` and export via `index.ts`.
+- App Router `page.tsx` files must remain strictly minimal (pure wrapper importing feature container component).
+
+```tsx
+// Good: apps/web/src/app/(dashboard)/projects/page.tsx
+import { ProjectsPageContent } from '@/features/projects';
+
+export default function Page() {
+  return <ProjectsPageContent />;
+}
+```
+
+---
+
+## 2. Naming Conventions
+
+- **Files & Directories**: `kebab-case` (e.g., `projects-page-content.tsx`, `create-project.dto.ts`).
+- **React Components**: `PascalCase` (e.g., `ProjectCard`, `CreateProjectDialog`).
+- **Types & Interfaces**: `PascalCase` (e.g., `Project`, `CreateProjectInput`).
+- **Variables & Functions**: `camelCase` (e.g., `getProjectById`, `isProjectActive`).
+- **Constants**: `UPPER_SNAKE_CASE` (e.g., `DEFAULT_PAGE_SIZE`, `MAX_ATTACHMENT_SIZE`).
+- **Database Tables**: `snake_case` plural (e.g., `tb_projects`, `tb_workspaces`, `tb_tasks`).
+
+---
+
+## 3. Development Workflow
+
+### Prerequisites
+- Node.js >= 20.0.0
+- pnpm >= 9.0.0
+- Docker Desktop & Docker Compose
+
+### Quickstart
+1. Clone the repository and install dependencies:
+   ```bash
+   pnpm install
+   ```
+2. Launch local infrastructure (Postgres, Redis, Mailpit):
+   ```bash
+   pnpm run dev:infrastructure # Or docker compose up -d inside infrastructure/docker
+   ```
+3. Run database migrations & seed dev data:
+   ```bash
+   pnpm --filter database dev:migrate
+   pnpm --filter database dev:seed
+   ```
+4. Start development server:
+   ```bash
+   pnpm run dev
+   ```
+   - Web App: `http://localhost:3000`
+   - API Server & Swagger: `http://localhost:4000/api/docs`
+   - Mailpit Web UI: `http://localhost:8025`
+
+---
+
+## 4. Git & Commit Conventions
+
+Commit messages must follow the [Conventional Commits](https://www.conventionalcommits.org/) specification enforced via `commitlint` and `husky`:
+
+```bash
+feat(projects): add project archiving capability
+fix(auth): resolve JWT expiration refresh bug
+docs(architecture): update domain boundary diagram
+```
+
+---
+
+## 5. Deployment Workflow & CI/CD
+
+- **GitHub Actions Integration**: Automated on PRs to `main` branch.
+  - Linting (`pnpm run lint`)
+  - Typechecking (`pnpm run typecheck`)
+  - Unit & Integration Testing (`pnpm run test`)
+  - Docker Image Build & Verification
+- **Production Deployment**:
+  - API & Web apps packaged into multi-stage optimized Docker images.
+  - Nginx reverse proxy handles SSL termination, static caching, and rate limiting.
