@@ -23,14 +23,29 @@ enum UserRole {
   CLIENT
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum DomainStatus {
+  PENDING
+  ACTIVE
+  FAILED
+}
+
 model Organization {
-  id         String      @id @default(uuid())
-  name       String
-  slug       String      @unique
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  workspaces Workspace[]
-  projects   Project[]
+  id            String                   @id @default(uuid())
+  name          String
+  slug          String                   @unique
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  workspaces    Workspace[]
+  projects      Project[]
+  invitations   OrganizationInvitation[]
+  customDomains CustomDomain[]
 
   @@map("tb_organizations")
 }
@@ -93,4 +108,34 @@ model Project {
   updatedAt      DateTime      @updatedAt
 
   @@map("tb_projects")
+}
+
+model OrganizationInvitation {
+  id             String           @id @default(uuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           UserRole         @default(MEMBER)
+  token          String           @unique
+  invitedById    String
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@map("tb_organization_invitations")
+}
+
+model CustomDomain {
+  id                String       @id @default(uuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  domain            String       @unique
+  verificationToken String       @unique
+  isVerified        Boolean      @default(false)
+  status            DomainStatus @default(PENDING)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@map("tb_custom_domains")
 }
