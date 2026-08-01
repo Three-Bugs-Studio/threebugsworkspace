@@ -1,0 +1,205 @@
+import { Injectable, Logger, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  S3Client,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { randomUUID } from 'crypto';
+import { PrismaService } from '../../core/prisma/prisma.service';
+import { MalwareScannerService } from './malware-scanner.service';
+import { InitiateUploadDto, CompleteUploadDto } from './dto';
+import { ScanStatus, PresignedPartUrlDto } from '@threebugs/types';
+
+@Injectable()
+export class StorageService {
+  private readonly logger = new Logger(StorageService.name);
+  private readonly s3Client: S3Client;
+  private readonly bucketName: string;
+  private readonly publicDomain: string;
+
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly malwareScanner: MalwareScannerService,
+  ) {
+    const accountId = this.configService.get<string>('R2_ACCOUNT_ID', 'placeholder_account');
+    const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID', 'placeholder_key');
+    const secretAccessKey = this.configService.get<string>('R2_SECRET_ACCESS_KEY', 'placeholder_secret');
+    const endpoint = this.configService.get<string>('R2_ENDPOINT') || `https://${accountId}.r2.cloudflarestorage.com`;
+
+    this.bucketName = this.configService.get<string>('R2_BUCKET_NAME', 'three-bugs-attachments');
+    this.publicDomain = this.configService.get<string>('R2_PUBLIC_DOMAIN', 'https://pub-threebugs.r2.dev');
+
+    this.s3Client = new S3Client({
+      region: 'auto',
+      endpoint,
+      credentials: {
+        accessKeyId,
+        secretAccessKey,
+      },
+    });
+  }
+
+  /**
+   * Initiates Cloudflare R2 multipart upload session
+   */
+  async initiateMultipartUpload(orgId: string, uploaderId: string, dto: InitiateUploadDto) {
+    const sanitizedFilename = dto.filename.replace(/[^a-zA-Z0-9.-]/g, '_');
+    const fileKey = `${orgId}/${new Date().getFullYear()}/${new Date().getMonth() + 1}/${randomUUID()}-${sanitizedFilename}`;
+
+    try {
+      const command = new CreateMultipartUploadCommand({
+        Bucket: this.bucketName,
+        Key: fileKey,
+        ContentType: dto.mimeType,
+      });
+
+      const response = await this.s3Client.send(command);
+
+      return {
+        uploadId: response.UploadId,
+        fileKey,
+        bucket: this.bucketName,
+      };
+    } catch (err: any) {
+      this.logger.error(`Failed to initiate Cloudflare R2 multipart upload: ${err.message}`);
+      throw new BadRequestException(`Cloudflare R2 storage error: ${err.message}`);
+    }
+  }
+
+  /**
+   * Generates presigned URLs for uploading multipart chunk parts
+   */
+  async getPresignedPartUrls(fileKey: string, uploadId: string, partsCount: number): Promise<PresignedPartUrlDto[]> {
+    const urls: PresignedPartUrlDto[] = [];
+
+    for (let partNumber = 1; partNumber <= partsCount; partNumber++) {
+      const command = new UploadPartCommand({
+        Bucket: this.bucketName,
+        Key: fileKey,
+        UploadId: uploadId,
+        PartNumber: partNumber,
+      });
+
+      const url = await getSignedUrl(this.s3Client, command, { expiresIn: 900 }); // 15 mins
+      urls.push({ partNumber, url });
+    }
+
+    return urls;
+  }
+
+  /**
+   * Completes Cloudflare R2 multipart upload and saves attachment metadata
+   */
+  async completeMultipartUpload(orgId: string, uploaderId: string, dto: CompleteUploadDto) {
+    try {
+      const command = new CompleteMultipartUploadCommand({
+        Bucket: this.bucketName,
+        Key: dto.fileKey,
+        UploadId: dto.uploadId,
+        MultipartUpload: {
+          Parts: dto.parts.map((p) => ({
+            PartNumber: p.partNumber,
+            ETag: p.etag,
+          })),
+        },
+      });
+
+      await this.s3Client.send(command);
+    } catch (err: any) {
+      this.logger.error(`Failed to complete R2 multipart upload for key ${dto.fileKey}: ${err.message}`);
+      throw new BadRequestException(`Failed to complete multipart upload: ${err.message}`);
+    }
+
+    const publicUrl = `${this.publicDomain}/${dto.fileKey}`;
+
+    const attachment = await this.prisma.attachment.create({
+      data: {
+        organizationId: orgId,
+        workspaceId: dto.workspaceId || null,
+        projectId: dto.projectId || null,
+        uploaderId,
+        filename: dto.filename,
+        fileKey: dto.fileKey,
+        mimeType: dto.mimeType,
+        sizeBytes: dto.sizeBytes,
+        publicUrl,
+        scanStatus: ScanStatus.PENDING,
+      },
+    });
+
+    // Trigger async malware scan
+    this.malwareScanner.scanAttachment(attachment.id, (key) => this.deleteFromR2(key)).catch((err) => {
+      this.logger.error(`Background malware scan failed for attachment ${attachment.id}: ${err.message}`);
+    });
+
+    return attachment;
+  }
+
+  /**
+   * Retrieves attachment metadata and generates presigned download URL
+   */
+  async getAttachment(attachmentId: string, orgId: string) {
+    const attachment = await this.prisma.attachment.findUnique({
+      where: { id: attachmentId },
+    });
+
+    if (!attachment || attachment.organizationId !== orgId) {
+      throw new NotFoundException('Attachment not found');
+    }
+
+    if (attachment.scanStatus === ScanStatus.INFECTED) {
+      throw new ForbiddenException('Access denied: Attachment flagged as INFECTED with malware');
+    }
+
+    const getCommand = new GetObjectCommand({
+      Bucket: this.bucketName,
+      Key: attachment.fileKey,
+    });
+
+    const presignedDownloadUrl = await getSignedUrl(this.s3Client, getCommand, { expiresIn: 3600 }); // 1 hour
+
+    return {
+      ...attachment,
+      presignedDownloadUrl,
+    };
+  }
+
+  /**
+   * Deletes object from Cloudflare R2 and removes record from database
+   */
+  async deleteAttachment(attachmentId: string, orgId: string) {
+    const attachment = await this.prisma.attachment.findUnique({
+      where: { id: attachmentId },
+    });
+
+    if (!attachment || attachment.organizationId !== orgId) {
+      throw new NotFoundException('Attachment not found');
+    }
+
+    await this.deleteFromR2(attachment.fileKey);
+
+    await this.prisma.attachment.delete({
+      where: { id: attachmentId },
+    });
+
+    return { message: 'Attachment deleted successfully' };
+  }
+
+  private async deleteFromR2(fileKey: string) {
+    try {
+      const command = new DeleteObjectCommand({
+        Bucket: this.bucketName,
+        Key: fileKey,
+      });
+      await this.s3Client.send(command);
+    } catch (err: any) {
+      this.logger.error(`Failed to delete object ${fileKey} from R2: ${err.message}`);
+    }
+  }
+}
