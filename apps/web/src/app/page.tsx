@@ -1,5 +1,5 @@
-import { ProjectsPageContent } from '@/features/projects';
+import { LandingPageContent } from '@/features/landing';
 
 export default function Page() {
-  return <ProjectsPageContent />;
+  return <LandingPageContent />;
 }
