@@ -54,3 +54,28 @@ export interface PaginatedResponse<T> {
   data: T[];
   meta: PaginatedMeta;
 }
+
+export interface JwtPayload {
+  sub: string;
+  email: string;
+  role: UserRole;
+  organizationId?: string | null;
+  workspaceId?: string | null;
+}
+
+export interface AuthUserResponse {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  avatarUrl?: string | null;
+  organizationId?: string | null;
+  workspaceId?: string | null;
+  createdAt: Date;
+}
+
+export interface AuthTokenResponse {
+  accessToken: string;
+  user: AuthUserResponse;
+}
+
