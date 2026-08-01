@@ -90,9 +90,9 @@ void main() {
     mouseNDC.x *= resolution.x / resolution.y;
     float dist = length(uv - mouseNDC);
     float effect = 1.0 - smoothstep(0.0, mouseRadius, dist);
-    f -= 0.5 * effect;
+    f -= 0.4 * effect;
   }
-  vec3 col = mix(vec3(0.0), waveColor, f);
+  vec3 col = mix(vec3(0.0), waveColor, clamp(f, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -119,7 +119,7 @@ vec3 dither(vec2 uv, vec3 color) {
   float threshold = bayerMatrix8x8[y * 8 + x] - 0.25;
   float step = 1.0 / (colorNum - 1.0);
   color += threshold * step;
-  float bias = 0.2;
+  float bias = 0.15;
   color = clamp(color - bias, 0.0, 1.0);
   return floor(color * (colorNum - 1.0) + 0.5) / (colorNum - 1.0);
 }
@@ -137,7 +137,7 @@ class RetroEffectImpl extends Effect {
   public uniforms: Map<string, THREE.Uniform<any>>;
   constructor() {
     const uniforms = new Map<string, THREE.Uniform<any>>([
-      ['colorNum', new THREE.Uniform(4.0)],
+      ['colorNum', new THREE.Uniform(8.0)],
       ['pixelSize', new THREE.Uniform(2.0)]
     ]);
     super('RetroEffect', ditherFragmentShader, { uniforms });
@@ -202,7 +202,8 @@ function DitheredWaves({
   mouseRadius
 }: DitheredWavesProps) {
   const mesh = useRef<THREE.Mesh>(null);
-  const mouseRef = useRef(new THREE.Vector2());
+  const targetMouseRef = useRef(new THREE.Vector2());
+  const currentMouseRef = useRef(new THREE.Vector2());
   const { viewport, size, gl } = useThree();
 
   const waveUniformsRef = useRef<WaveUniforms>({
@@ -228,11 +229,12 @@ function DitheredWaves({
   }, [size, gl]);
 
   const prevColor = useRef([...waveColor]);
-  useFrame(({ clock }) => {
+  useFrame((_, delta) => {
     const u = waveUniformsRef.current;
 
     if (!disableAnimation) {
-      u.time.value = clock.getElapsedTime();
+      // Smooth frame-rate independent time accumulation using delta
+      u.time.value += delta * 0.8;
     }
 
     if (u.waveSpeed.value !== waveSpeed) u.waveSpeed.value = waveSpeed;
@@ -248,7 +250,9 @@ function DitheredWaves({
     u.mouseRadius.value = mouseRadius;
 
     if (enableMouseInteraction) {
-      u.mousePos.value.copy(mouseRef.current);
+      // Smooth lerp pointer tracking to eliminate mouse jitter
+      currentMouseRef.current.lerp(targetMouseRef.current, 0.08);
+      u.mousePos.value.copy(currentMouseRef.current);
     }
   });
 
@@ -256,7 +260,7 @@ function DitheredWaves({
     if (!enableMouseInteraction) return;
     const rect = gl.domElement.getBoundingClientRect();
     const dpr = gl.getPixelRatio();
-    mouseRef.current.set((e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
+    targetMouseRef.current.set((e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
   };
 
   return (
@@ -300,11 +304,11 @@ interface DitherProps {
 }
 
 export default function Dither({
-  waveSpeed = 0.05,
-  waveFrequency = 3,
-  waveAmplitude = 0.3,
+  waveSpeed = 0.03,
+  waveFrequency = 2.0,
+  waveAmplitude = 0.25,
   waveColor = [1.0, 0.415, 0.0],
-  colorNum = 4,
+  colorNum = 8,
   pixelSize = 2,
   disableAnimation = false,
   enableMouseInteraction = true,
@@ -314,7 +318,7 @@ export default function Dither({
     <Canvas
       className="w-full h-full relative"
       camera={{ position: [0, 0, 6] }}
-      dpr={1}
+      dpr={[1, 1.5]}
       gl={{ antialias: true, preserveDrawingBuffer: true }}
     >
       <DitheredWaves

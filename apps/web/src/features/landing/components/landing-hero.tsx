@@ -9,22 +9,22 @@ const Dither = dynamic(() => import('./dither-waves'), { ssr: false });
 export const LandingHero: React.FC = () => {
   return (
     <section className="relative overflow-hidden border-b border-white/10 bg-[#090909] pt-12 pb-16 md:pt-20 md:pb-28 min-h-[85vh] flex items-center">
-      {/* Interactive Dither Wave Shader Background */}
-      <div className="absolute inset-0 z-0 opacity-40 pointer-events-auto">
+      {/* Silky Smooth Interactive Dither Wave Shader Background */}
+      <div className="absolute inset-0 z-0 opacity-45 pointer-events-auto">
         <Dither
-          waveSpeed={0.05}
-          waveFrequency={3}
-          waveAmplitude={0.3}
+          waveSpeed={0.03}
+          waveFrequency={2.0}
+          waveAmplitude={0.25}
           waveColor={[1.0, 0.415, 0.0]}
-          colorNum={4}
-          pixelSize={3}
+          colorNum={8}
+          pixelSize={2}
           enableMouseInteraction={true}
           mouseRadius={1.2}
         />
       </div>
 
-      {/* Backdrop Gradient overlay for 100% high-contrast text readability */}
-      <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#090909]/80 via-[#090909]/50 to-[#090909] pointer-events-none" />
+      {/* Soft Backdrop Gradient overlay for 100% high-contrast text readability */}
+      <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#090909]/75 via-[#090909]/45 to-[#090909] pointer-events-none" />
 
       <div className="relative z-10 mx-auto max-w-7xl px-6 w-full">
         <div className="mx-auto max-w-3xl text-center">
