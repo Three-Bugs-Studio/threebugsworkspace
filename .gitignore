@@ -30,4 +30,5 @@ packages/database/src/generated/
 .agents/
 skills-lock.json
 .neon
+favicon_io_threebugs/
 
