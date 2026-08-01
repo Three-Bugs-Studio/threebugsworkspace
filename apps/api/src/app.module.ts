@@ -8,6 +8,7 @@ import { ProjectsModule } from './modules/projects/projects.module';
 import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './modules/auth';
 import { WorkspaceModule, TenantIsolationMiddleware } from './modules/workspace';
 import { StorageModule } from './modules/storage';
+import { TasksModule } from './modules/tasks';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { StorageModule } from './modules/storage';
     WorkspaceModule,
     ProjectsModule,
     StorageModule,
+    TasksModule,
   ],
   providers: [
     PrismaService,
