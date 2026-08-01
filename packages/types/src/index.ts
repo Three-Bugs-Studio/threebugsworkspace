@@ -74,8 +74,42 @@ export interface AuthUserResponse {
   createdAt: Date;
 }
 
-export interface AuthTokenResponse {
-  accessToken: string;
-  user: AuthUserResponse;
+export enum InvitationStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  EXPIRED = 'EXPIRED',
+  REVOKED = 'REVOKED',
 }
+
+export enum DomainStatus {
+  PENDING = 'PENDING',
+  ACTIVE = 'ACTIVE',
+  FAILED = 'FAILED',
+}
+
+export interface TenantContext {
+  organizationId: string;
+  workspaceId?: string | null;
+  organizationName?: string;
+  workspaceName?: string;
+}
+
+export interface OrganizationInvitationDto extends BaseEntity {
+  organizationId: string;
+  email: string;
+  role: UserRole;
+  token: string;
+  invitedById: string;
+  status: InvitationStatus;
+  expiresAt: Date;
+}
+
+export interface CustomDomainDto extends BaseEntity {
+  organizationId: string;
+  domain: string;
+  verificationToken: string;
+  isVerified: boolean;
+  status: DomainStatus;
+}
+
 
