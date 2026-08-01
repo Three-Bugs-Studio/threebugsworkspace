@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layout, Users, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { Layout, Users, ShieldAlert, Check } from 'reicon-react';
 
 export const LandingPreview: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'studio' | 'client' | 'security'>('studio');
@@ -91,13 +91,13 @@ export const LandingPreview: React.FC = () => {
               </div>
               <ul className="space-y-3 text-sm text-slate-300">
                 <li className="flex items-center gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" /> Transparent project milestone tracking
+                  <Check className="h-5 w-5 text-emerald-400" /> Transparent project milestone tracking
                 </li>
                 <li className="flex items-center gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" /> Direct feedback submission on deliverables
+                  <Check className="h-5 w-5 text-emerald-400" /> Direct feedback submission on deliverables
                 </li>
                 <li className="flex items-center gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" /> Secure file attachments via S3/R2 storage
+                  <Check className="h-5 w-5 text-emerald-400" /> Secure file attachments via S3/R2 storage
                 </li>
               </ul>
             </div>

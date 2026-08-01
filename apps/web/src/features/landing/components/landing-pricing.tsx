@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, ArrowRight } from 'lucide-react';
+import { Check, ArrowRight } from 'reicon-react';
 
 const PRICING_PLANS = [
   {
