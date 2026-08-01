@@ -33,6 +33,20 @@ export enum ScanStatus {
   FAILED = 'FAILED',
 }
 
+export enum TaskStatus {
+  TODO = 'TODO',
+  IN_PROGRESS = 'IN_PROGRESS',
+  IN_REVIEW = 'IN_REVIEW',
+  DONE = 'DONE',
+}
+
+export enum TaskPriority {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
+  URGENT = 'URGENT',
+}
+
 export interface BaseEntity {
   id: string;
   createdAt: Date;
@@ -163,4 +177,74 @@ export interface CompleteUploadDto {
   sizeBytes: number;
   workspaceId?: string;
   projectId?: string;
+}
+
+export interface TaskDependencyDto {
+  id: string;
+  taskId: string;
+  dependsOnTaskId: string;
+  dependsOnTask?: TaskDto;
+  createdAt: Date;
+}
+
+export interface TaskDto extends BaseEntity {
+  title: string;
+  description?: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  position: number;
+  organizationId: string;
+  workspaceId: string;
+  projectId: string;
+  assigneeId?: string | null;
+  creatorId: string;
+  dueDate?: Date | null;
+  dependencies?: TaskDependencyDto[];
+  dependents?: TaskDependencyDto[];
+}
+
+export interface CreateTaskInput {
+  title: string;
+  description?: string;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  assigneeId?: string;
+  dueDate?: Date;
+  dependsOnTaskIds?: string[];
+}
+
+export interface UpdateTaskInput {
+  title?: string;
+  description?: string;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  assigneeId?: string | null;
+  dueDate?: Date | null;
+}
+
+export interface MoveTaskInput {
+  targetStatus: TaskStatus;
+  targetPosition: number;
+}
+
+export interface AddDependencyInput {
+  dependsOnTaskId: string;
+}
+
+export interface UserPresence {
+  userId: string;
+  name: string;
+  email: string;
+  avatarUrl?: string | null;
+  joinedAt: Date;
+}
+
+export interface KanbanBoardSocketEvents {
+  'join_project': { projectId: string };
+  'leave_project': { projectId: string };
+  'task:created': TaskDto;
+  'task:updated': TaskDto;
+  'task:moved': { taskId: string; status: TaskStatus; position: number; updatedBy: string };
+  'task:deleted': { taskId: string };
+  'presence:users': UserPresence[];
 }
