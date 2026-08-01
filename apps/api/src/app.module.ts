@@ -1,15 +1,40 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaService } from './core/prisma/prisma.service';
 import { EventBusService } from './core/event-bus/event-bus.service';
 import { ProjectsModule } from './modules/projects/projects.module';
+import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './modules/auth';
 
 @Module({
   imports: [
     EventEmitterModule.forRoot(),
+    ThrottlerModule.forRoot([
+      {
+        ttl: Number(process.env.THROTTLE_TTL || 60) * 1000,
+        limit: Number(process.env.THROTTLE_LIMIT || 100),
+      },
+    ]),
+    AuthModule,
     ProjectsModule,
   ],
-  providers: [PrismaService, EventBusService],
+  providers: [
+    PrismaService,
+    EventBusService,
+    {
+      provide: APP_GUARD,
+      useClass: CustomThrottlerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+  ],
   exports: [PrismaService, EventBusService],
 })
 export class AppModule {}
