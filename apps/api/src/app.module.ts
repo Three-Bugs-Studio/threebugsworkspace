@@ -7,6 +7,7 @@ import { EventBusService } from './core/event-bus/event-bus.service';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './modules/auth';
 import { WorkspaceModule, TenantIsolationMiddleware } from './modules/workspace';
+import { StorageModule } from './modules/storage';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { WorkspaceModule, TenantIsolationMiddleware } from './modules/workspace'
     AuthModule,
     WorkspaceModule,
     ProjectsModule,
+    StorageModule,
   ],
   providers: [
     PrismaService,
