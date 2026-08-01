@@ -20,6 +20,18 @@ export const envSchema = z.object({
   THROTTLE_TTL: z.string().transform(Number).default('60'),
   THROTTLE_LIMIT: z.string().transform(Number).default('100'),
   THROTTLE_AUTH_LIMIT: z.string().transform(Number).default('5'),
+  // Cloudflare R2 / S3 Storage Config
+  R2_ACCOUNT_ID: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
+  R2_BUCKET_NAME: z.string().default('three-bugs-attachments'),
+  R2_PUBLIC_DOMAIN: z.string().optional(),
+  R2_ENDPOINT: z.string().optional(),
+  R2_REGION: z.string().default('auto'),
+  MAX_FILE_SIZE_BYTES: z.string().transform(Number).default('52428800'), // 50MB
+  // Malware Scanning
+  VIRUSTOTAL_API_KEY: z.string().optional(),
+  ENABLE_MALWARE_SCANNING: z.string().transform((val) => val === 'true').default('true'),
   S3_ENDPOINT: z.string().optional(),
   S3_BUCKET: z.string().default('three-bugs-attachments'),
   S3_REGION: z.string().default('auto'),
@@ -32,6 +44,7 @@ export type EnvConfig = z.infer<typeof envSchema>;
 export const APP_CONSTANTS = {
   DEFAULT_PAGE_SIZE: 20,
   MAX_PAGE_SIZE: 100,
-  MAX_FILE_SIZE_BYTES: 25 * 1024 * 1024, // 25MB
+  MAX_FILE_SIZE_BYTES: 50 * 1024 * 1024, // 50MB
   SUPPORTED_IMAGE_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  SUPPORTED_DOCUMENT_TYPES: ['application/pdf', 'text/plain', 'application/json', 'video/mp4', 'application/zip'],
 };
