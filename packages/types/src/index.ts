@@ -13,6 +13,26 @@ export enum UserRole {
   CLIENT = 'CLIENT',
 }
 
+export enum InvitationStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  EXPIRED = 'EXPIRED',
+  REVOKED = 'REVOKED',
+}
+
+export enum DomainStatus {
+  PENDING = 'PENDING',
+  ACTIVE = 'ACTIVE',
+  FAILED = 'FAILED',
+}
+
+export enum ScanStatus {
+  PENDING = 'PENDING',
+  CLEAN = 'CLEAN',
+  INFECTED = 'INFECTED',
+  FAILED = 'FAILED',
+}
+
 export interface BaseEntity {
   id: string;
   createdAt: Date;
@@ -74,19 +94,6 @@ export interface AuthUserResponse {
   createdAt: Date;
 }
 
-export enum InvitationStatus {
-  PENDING = 'PENDING',
-  ACCEPTED = 'ACCEPTED',
-  EXPIRED = 'EXPIRED',
-  REVOKED = 'REVOKED',
-}
-
-export enum DomainStatus {
-  PENDING = 'PENDING',
-  ACTIVE = 'ACTIVE',
-  FAILED = 'FAILED',
-}
-
 export interface TenantContext {
   organizationId: string;
   workspaceId?: string | null;
@@ -112,4 +119,48 @@ export interface CustomDomainDto extends BaseEntity {
   status: DomainStatus;
 }
 
+export interface AttachmentDto {
+  id: string;
+  organizationId: string;
+  workspaceId?: string | null;
+  projectId?: string | null;
+  uploaderId: string;
+  filename: string;
+  fileKey: string;
+  mimeType: string;
+  sizeBytes: number;
+  publicUrl: string;
+  scanStatus: ScanStatus;
+  scanResult?: string | null;
+  uploadedAt: Date;
+  scannedAt?: Date | null;
+}
 
+export interface InitiateUploadDto {
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  workspaceId?: string;
+  projectId?: string;
+}
+
+export interface PresignedPartUrlDto {
+  partNumber: number;
+  url: string;
+}
+
+export interface UploadPartTag {
+  partNumber: number;
+  etag: string;
+}
+
+export interface CompleteUploadDto {
+  fileKey: string;
+  uploadId: string;
+  parts: UploadPartTag[];
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  workspaceId?: string;
+  projectId?: string;
+}
