@@ -21,8 +21,10 @@
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^10.3.0",
+    "@nestjs/platform-socket.io": "^10.4.15",
     "@nestjs/swagger": "^7.3.0",
     "@nestjs/throttler": "^6.5.0",
+    "@nestjs/websockets": "^10.4.15",
     "@threebugs/config": "workspace:*",
     "@threebugs/database": "workspace:*",
     "@threebugs/types": "workspace:*",
@@ -38,7 +40,8 @@
     "passport-google-oauth20": "^2.0.0",
     "passport-jwt": "^4.0.1",
     "reflect-metadata": "^0.2.1",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "socket.io": "^4.8.1"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.3.0",
