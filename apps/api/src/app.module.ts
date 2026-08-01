@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -6,6 +6,7 @@ import { PrismaService } from './core/prisma/prisma.service';
 import { EventBusService } from './core/event-bus/event-bus.service';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './modules/auth';
+import { WorkspaceModule, TenantIsolationMiddleware } from './modules/workspace';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './mo
       },
     ]),
     AuthModule,
+    WorkspaceModule,
     ProjectsModule,
   ],
   providers: [
@@ -37,4 +39,8 @@ import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './mo
   ],
   exports: [PrismaService, EventBusService],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(TenantIsolationMiddleware).forRoutes('*');
+  }
+}
