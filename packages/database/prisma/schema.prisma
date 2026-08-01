@@ -36,6 +36,13 @@ enum DomainStatus {
   FAILED
 }
 
+enum ScanStatus {
+  PENDING
+  CLEAN
+  INFECTED
+  FAILED
+}
+
 model Organization {
   id            String                   @id @default(uuid())
   name          String
@@ -46,6 +53,7 @@ model Organization {
   projects      Project[]
   invitations   OrganizationInvitation[]
   customDomains CustomDomain[]
+  attachments   Attachment[]
 
   @@map("tb_organizations")
 }
@@ -138,4 +146,24 @@ model CustomDomain {
   updatedAt         DateTime     @updatedAt
 
   @@map("tb_custom_domains")
+}
+
+model Attachment {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspaceId    String?
+  projectId      String?
+  uploaderId     String
+  filename       String
+  fileKey        String       @unique
+  mimeType       String
+  sizeBytes      Int
+  publicUrl      String
+  scanStatus     ScanStatus   @default(PENDING)
+  scanResult     String?
+  uploadedAt     DateTime     @default(now())
+  scannedAt      DateTime?
+
+  @@map("tb_attachments")
 }
