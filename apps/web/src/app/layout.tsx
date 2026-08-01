@@ -32,9 +32,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={beVietnamPro.variable}>
-      <body
-        className={`${beVietnamPro.className} bg-slate-950 text-slate-100 antialiased min-h-screen selection:bg-indigo-500 selection:text-white`}
-      >
+      <body className={`${beVietnamPro.className} bg-[#090909] text-[#F5F5F3] antialiased min-h-screen`}>
+        <div className="crt-overlay" />
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -52,16 +52,16 @@ const PRICING_PLANS = [
 
 export const LandingPricing: React.FC = () => {
   return (
-    <section id="pricing" className="border-t border-slate-800/80 bg-slate-950 py-20">
+    <section id="pricing" className="border-b border-white/10 bg-[#090909] py-20 swiss-grid">
       <div className="mx-auto max-w-7xl px-6">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-indigo-400">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#FF6A00]">
             Transparent Pricing
           </h2>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <p className="mt-2 text-3xl font-bold tracking-tight text-[#F5F5F3] sm:text-4xl font-display">
             Predictable Costs for Software Studios
           </p>
-          <p className="mt-4 text-slate-400">
+          <p className="mt-4 text-[#C0C0C5]">
             No hidden fees, no per-seat client penalties. Scale your studio operations with confidence.
           </p>
         </div>
@@ -70,27 +70,27 @@ export const LandingPricing: React.FC = () => {
           {PRICING_PLANS.map((plan) => (
             <div
               key={plan.name}
-              className={`relative flex flex-col rounded-2xl border p-8 transition ${
+              className={`pricing-card-container relative flex flex-col rounded-2xl border p-8 transition ${
                 plan.popular
-                  ? 'border-indigo-500 bg-slate-900 shadow-2xl shadow-indigo-600/20'
-                  : 'border-slate-800 bg-slate-900/40 hover:border-slate-700'
+                  ? 'border-[#FF6A00] bg-[#121212] shadow-2xl shadow-[#FF6A00]/20'
+                  : 'border-white/10 bg-[#121212]/60 hover:border-white/20'
               }`}
             >
               {plan.popular && (
-                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-bold tracking-wide uppercase text-white shadow-md">
+                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-[#FF6A00] px-3.5 py-1 text-[11px] font-bold tracking-wide uppercase text-white shadow-md">
                   Most Popular
                 </span>
               )}
 
-              <h3 className="text-xl font-bold text-white">{plan.name}</h3>
-              <p className="mt-2 text-sm text-slate-400 leading-relaxed">{plan.description}</p>
+              <h3 className="text-xl font-bold text-[#F5F5F3]">{plan.name}</h3>
+              <p className="mt-2 text-sm text-[#C0C0C5] leading-relaxed">{plan.description}</p>
 
               <div className="mt-6 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-white">{plan.price}</span>
-                <span className="text-sm font-medium text-slate-400">{plan.period}</span>
+                <span className="text-4xl font-extrabold text-[#F5F5F3]">{plan.price}</span>
+                <span className="text-sm font-medium text-[#C0C0C5]">{plan.period}</span>
               </div>
 
-              <ul className="mt-8 space-y-3.5 text-sm text-slate-300 flex-1">
+              <ul className="mt-8 space-y-3.5 text-sm text-[#C0C0C5] flex-1">
                 {plan.features.map((feature) => (
                   <li key={feature} className="flex items-center gap-3">
                     <Check className="h-4 w-4 text-emerald-400 shrink-0" />
@@ -101,10 +101,10 @@ export const LandingPricing: React.FC = () => {
 
               <a
                 href="/register"
-                className={`mt-8 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition ${
+                className={`btn-stacked mt-8 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition ${
                   plan.popular
-                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500'
-                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white'
+                    ? 'bg-[#FF6A00] text-white border border-[#FF6A00] shadow-lg shadow-[#FF6A00]/30 hover:bg-[#FF6A00]'
+                    : 'bg-[#121212] border border-white/15 text-[#F5F5F3] hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {plan.cta} <ArrowRight className="h-4 w-4" />

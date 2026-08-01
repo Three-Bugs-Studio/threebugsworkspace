@@ -33,13 +33,13 @@ export const LandingFaq: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <section id="faq" className="border-t border-slate-800/80 bg-slate-900/40 py-20">
+    <section id="faq" className="border-b border-white/10 bg-[#090909] py-20 swiss-grid">
       <div className="mx-auto max-w-4xl px-6">
         <div className="text-center">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-indigo-400">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#FF6A00]">
             Frequently Asked Questions
           </h2>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <p className="mt-2 text-3xl font-bold tracking-tight text-[#F5F5F3] sm:text-4xl font-display">
             Technical & Operational Details
           </p>
         </div>
@@ -50,21 +50,21 @@ export const LandingFaq: React.FC = () => {
             return (
               <div
                 key={item.question}
-                className="rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden transition"
+                className="rounded-2xl border border-white/10 bg-[#121212] overflow-hidden transition"
               >
                 <button
                   onClick={() => setOpenIndex(isOpen ? null : index)}
-                  className="flex w-full items-center justify-between p-6 text-left font-semibold text-white hover:text-indigo-400 transition"
+                  className="flex w-full items-center justify-between p-6 text-left font-semibold text-[#F5F5F3] hover:text-[#FF6A00] transition"
                 >
                   <span>{item.question}</span>
                   <ChevronDown
-                    className={`h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-indigo-400' : ''
+                    className={`h-5 w-5 shrink-0 text-[#C0C0C5] transition-transform duration-200 ${
+                      isOpen ? 'rotate-180 text-[#FF6A00]' : ''
                     }`}
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-6 pb-6 text-sm text-slate-400 leading-relaxed border-t border-slate-900 pt-4">
+                  <div className="px-6 pb-6 text-sm text-[#C0C0C5] leading-relaxed border-t border-white/10 pt-4">
                     {item.answer}
                   </div>
                 )}

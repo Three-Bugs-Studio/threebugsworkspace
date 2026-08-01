@@ -35,18 +35,18 @@ const FEATURE_ITEMS = [
 
 export const LandingFeatures: React.FC = () => {
   return (
-    <section id="features" className="border-t border-slate-800/80 bg-slate-950 py-16">
+    <section id="features" className="border-b border-white/10 bg-[#090909] py-16 swiss-grid">
       <div className="mx-auto max-w-7xl px-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-8">
           <div>
-            <span className="font-mono text-xs font-semibold uppercase tracking-widest text-indigo-400">
+            <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[#FF6A00]">
               Core Architecture
             </span>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#F5F5F3] sm:text-3xl font-display">
               System Capabilities & Engineering Standards
             </h2>
           </div>
-          <p className="max-w-md text-xs text-slate-400 leading-relaxed">
+          <p className="max-w-md text-xs text-[#C0C0C5] leading-relaxed">
             Clean Architecture and Domain-Driven Design (DDD) modular monolith with logical context boundaries.
           </p>
         </div>
@@ -55,11 +55,11 @@ export const LandingFeatures: React.FC = () => {
           {FEATURE_ITEMS.map((item) => (
             <div
               key={item.title}
-              className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-5 transition hover:border-slate-700 hover:bg-slate-900/80"
+              className="rounded-xl border border-white/10 bg-[#121212] p-5 transition hover:border-[#FF6A00]/40 hover:shadow-lg hover:shadow-[#FF6A00]/5"
             >
-              <span className="font-mono text-xs font-bold text-indigo-400">{item.code}</span>
-              <h3 className="mt-2 text-base font-semibold text-white">{item.title}</h3>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">{item.description}</p>
+              <span className="font-mono text-xs font-bold text-[#FF6A00]">{item.code}</span>
+              <h3 className="mt-2 text-base font-semibold text-[#F5F5F3]">{item.title}</h3>
+              <p className="mt-2 text-xs leading-relaxed text-[#C0C0C5]">{item.description}</p>
             </div>
           ))}
         </div>
