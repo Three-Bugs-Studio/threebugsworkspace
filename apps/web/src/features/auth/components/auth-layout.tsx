@@ -21,7 +21,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
       <header className="relative z-10 w-full max-w-7xl mx-auto flex items-center justify-between py-4">
         <Link href="/" className="flex items-center gap-2 group">
           <Image
-            src="/favicon_io_threebugs/favicon-32x32.png"
+            src="/favicon-32x32.png"
             alt="Three Bugs Studio"
             width={28}
             height={28}
