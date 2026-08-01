@@ -1,0 +1,41 @@
+import { IsString, IsNotEmpty, IsEnum, IsOptional, IsArray, IsDateString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { TaskStatus, TaskPriority } from '@threebugs/types';
+
+export class CreateTaskDto {
+  @ApiProperty({ example: 'Implement Authentication Middleware', description: 'Title of the task' })
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @ApiPropertyOptional({ example: 'Secure REST endpoints using JWT cookies', description: 'Detailed description' })
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiPropertyOptional({ enum: TaskStatus, default: TaskStatus.TODO })
+  @IsOptional()
+  @IsEnum(TaskStatus)
+  status?: TaskStatus;
+
+  @ApiPropertyOptional({ enum: TaskPriority, default: TaskPriority.MEDIUM })
+  @IsOptional()
+  @IsEnum(TaskPriority)
+  priority?: TaskPriority;
+
+  @ApiPropertyOptional({ description: 'ID of assigned user' })
+  @IsOptional()
+  @IsString()
+  assigneeId?: string;
+
+  @ApiPropertyOptional({ example: '2026-08-15T00:00:00.000Z', description: 'Task due date' })
+  @IsOptional()
+  @IsDateString()
+  dueDate?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'List of antecedent task IDs that this task depends on' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  dependsOnTaskIds?: string[];
+}
