@@ -1,6 +1,5 @@
 import { ProjectsService } from './projects.service';
 import { ProjectEntity } from '../domain/project.entity';
-import { ProjectStatus } from '@threebugs/types';
 
 describe('ProjectsService', () => {
   let service: ProjectsService;
