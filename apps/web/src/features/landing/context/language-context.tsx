@@ -92,11 +92,11 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setTimeout(() => {
       setLang(nextLang);
-    }, 450);
+    }, 850);
 
     setTimeout(() => {
       setIsChanging(false);
-    }, 900);
+    }, 1700);
   };
 
   const t = (key: string): string => {

@@ -40,7 +40,7 @@ export const LandingFeatures: React.FC = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-8">
           <div>
             <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[#FF6A00]">
-              Core Architecture
+              Capabilities & Specifications
             </span>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#F5F5F3] sm:text-3xl font-display">
               System Capabilities & Engineering Standards
