@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import styles from './brand-pattern.module.css';
+import { DotPattern, GridPattern } from './dot-pattern';
 import { useLanguage } from '../context/language-context';
 
 export const LandingHero: React.FC = () => {
@@ -10,14 +10,19 @@ export const LandingHero: React.FC = () => {
 
   return (
     <section className="relative min-h-[90vh] flex items-center justify-center overflow-hidden bg-[#090909] py-20 px-6">
-      {/* Brand Geometric Background Pattern */}
-      <div className={styles.patternContainer}>
-        <div className={styles.patternPattern} />
-        <div className={styles.overlayVignette} />
-      </div>
+      {/* High Performance SVG Dot & Grid Pattern Background */}
+      <GridPattern className="opacity-80" />
+      <DotPattern
+        width={32}
+        height={32}
+        cx={1.5}
+        cy={1.5}
+        cr={1.5}
+        className="[mask-image:radial-gradient(600px_circle_at_center,white,transparent)] opacity-75"
+      />
 
-      {/* Ambient Orange Glow */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-orange-600/15 rounded-full blur-[140px] pointer-events-none" />
+      {/* Radial Brand Orange Glow */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[650px] bg-orange-600/15 rounded-full blur-[140px] pointer-events-none" />
 
       <div className="relative z-10 mx-auto max-w-5xl text-center space-y-8">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-600/10 border border-orange-500/30 text-orange-400 text-xs font-mono font-semibold uppercase tracking-wider shadow-sm">
