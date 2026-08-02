@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import { Layout, Users, ShieldAlert, Check } from 'reicon-react';
 
