@@ -1,12 +1,15 @@
 'use client';
 
 import React, { createContext, useContext, useState } from 'react';
+import { LanguageChangingLoader } from '../components/language-loader';
 
 export type Language = 'en' | 'vi';
 
 interface LanguageContextType {
   lang: Language;
   setLang: (lang: Language) => void;
+  changeLanguage: (nextLang: Language) => void;
+  isChanging: boolean;
   t: (key: string) => string;
 }
 
@@ -79,14 +82,31 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lang, setLang] = useState<Language>('en');
+  const [isChanging, setIsChanging] = useState(false);
+  const [pendingLang, setPendingLang] = useState<Language>('vi');
+
+  const changeLanguage = (nextLang: Language) => {
+    if (nextLang === lang || isChanging) return;
+    setPendingLang(nextLang);
+    setIsChanging(true);
+
+    setTimeout(() => {
+      setLang(nextLang);
+    }, 450);
+
+    setTimeout(() => {
+      setIsChanging(false);
+    }, 900);
+  };
 
   const t = (key: string): string => {
     return DICTIONARY[lang][key] || key;
   };
 
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t }}>
+    <LanguageContext.Provider value={{ lang, setLang, changeLanguage, isChanging, t }}>
       {children}
+      {isChanging && <LanguageChangingLoader targetLang={pendingLang} />}
     </LanguageContext.Provider>
   );
 };
