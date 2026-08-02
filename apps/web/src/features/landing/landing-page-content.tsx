@@ -6,7 +6,6 @@ import { LandingNav } from './components/landing-nav';
 import { LandingHero } from './components/landing-hero';
 import { LandingArchitecture } from './components/landing-architecture';
 import { LandingFeatures } from './components/landing-features';
-import { LandingPreview } from './components/landing-preview';
 import { LandingPricing } from './components/landing-pricing';
 import { LandingFaq } from './components/landing-faq';
 import { LandingFooter } from './components/landing-footer';
@@ -20,7 +19,6 @@ export const LandingPageContent: React.FC = () => {
           <LandingHero />
           <LandingArchitecture />
           <LandingFeatures />
-          <LandingPreview />
           <LandingPricing />
           <LandingFaq />
         </main>
