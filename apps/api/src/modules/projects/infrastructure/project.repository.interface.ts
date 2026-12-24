@@ -1,9 +1,9 @@
 import { ProjectEntity } from '../domain/project.entity';
 
 export interface IProjectRepository {
-  findById(id: string): Promise<ProjectEntity | null>;
+  findById(id: string, organizationId: string): Promise<ProjectEntity | null>;
   findBySlug(slug: string): Promise<ProjectEntity | null>;
-  findAll(params: { page: number; limit: number; search?: string }): Promise<{ projects: ProjectEntity[]; total: number }>;
+  findAll(params: { organizationId: string; page: number; limit: number; search?: string }): Promise<{ projects: ProjectEntity[]; total: number }>;
   save(project: ProjectEntity): Promise<ProjectEntity>;
   delete(id: string): Promise<boolean>;
 }
