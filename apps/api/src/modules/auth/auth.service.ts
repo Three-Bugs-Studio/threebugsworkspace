@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
@@ -153,7 +153,7 @@ export class AuthService {
   async getProfile(userId: string): Promise<AuthUserResponse> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
-      throw new BadRequestException('User profile not found');
+      throw new UnauthorizedException('User profile not found');
     }
     return this.mapUserToResponse(user);
   }

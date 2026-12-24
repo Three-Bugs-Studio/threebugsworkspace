@@ -1,78 +1,40 @@
-'use client';
-
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { buttonStyles } from '@threebugs/ui';
 
-export const LandingNav: React.FC = () => {
-  const [isLight, setIsLight] = useState(false);
+const LINKS = [
+  { href: '#studios', label: 'For studios' },
+  { href: '#clients', label: 'For clients' },
+  { href: '#how-it-works', label: 'How it works' },
+];
 
-  useEffect(() => {
-    if (isLight) {
-      document.documentElement.classList.add('light');
-    } else {
-      document.documentElement.classList.remove('light');
-    }
-  }, [isLight]);
-
+export function LandingNav() {
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#090909]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3.5">
-        <div className="flex items-center gap-3">
-          <Image
-            src="/apple-touch-icon.png"
-            alt="Three Bugs Workspace Logo"
-            width={32}
-            height={32}
-            className="h-8 w-8 rounded-lg border border-white/15 shadow-md"
-          />
-          <span className="text-base font-bold tracking-tight text-[#F5F5F3]">
-            Three Bugs <span className="text-[#FF6A00]">Workspace</span>
+    <header className="sticky top-0 z-50 border-b border-line bg-bg-dark">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-5 sm:px-8">
+        <Link href="/" className="flex items-center gap-2 whitespace-nowrap font-bold">
+          <Image src="/logo.svg" alt="" width={42} height={28} />
+          <span>
+            Three Bugs<span className="hidden sm:inline"> Workspace</span>
           </span>
-        </div>
-
-        <nav className="hidden md:flex items-center gap-8 text-xs font-semibold uppercase tracking-wider text-[#C0C0C5]">
-          <a href="#features" className="transition hover:text-[#FF6A00]">
-            Capabilities
-          </a>
-          <a href="#architecture" className="transition hover:text-[#FF6A00]">
-            Architecture
-          </a>
-          <a href="#pricing" className="transition hover:text-[#FF6A00]">
-            Pricing
-          </a>
-          <a href="#faq" className="transition hover:text-[#FF6A00]">
-            FAQ
-          </a>
+        </Link>
+        <nav aria-label="Main" className="ml-6 hidden gap-6 text-sm text-text-muted md:flex">
+          {LINKS.map((link) => (
+            <a key={link.href} href={link.href} className="hover:text-text-light">
+              {link.label}
+            </a>
+          ))}
         </nav>
-
-        <div className="flex items-center gap-4">
-          {/* Animated Moon/Sun Theme Toggle Switch */}
-          <div className="theme-toggle-wrapper" title="Toggle Light/Dark Theme">
-            <label className="theme-switch-label">
-              <input
-                type="checkbox"
-                className="theme-checkbox"
-                checked={isLight}
-                onChange={(e) => setIsLight(e.target.checked)}
-              />
-              <span className="theme-slider"></span>
-            </label>
-          </div>
-
-          <a
-            href="/login"
-            className="rounded-lg px-3.5 py-1.5 text-xs font-semibold text-[#C0C0C5] transition hover:bg-white/10 hover:text-white"
-          >
-            Log In
-          </a>
-          <a
-            href="/register"
-            className="btn-stacked rounded-lg bg-[#FF6A00] px-4 py-2 text-xs font-bold text-white border border-[#FF6A00] shadow-md shadow-[#FF6A00]/20 transition hover:bg-[#FF6A00]"
-          >
-            Launch Workspace
-          </a>
+        <div className="ml-auto flex items-center gap-2">
+          <Link href="/login" className={buttonStyles('ghost', 'sm')}>
+            Log in
+          </Link>
+          <Link href="/register" className={buttonStyles('primary', 'sm')}>
+            Get started
+          </Link>
         </div>
       </div>
     </header>
   );
-};
+}

@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Delete,
   Body,
   Param,
@@ -12,8 +13,9 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Response } from 'express';
 import { InvitationService } from './invitation.service';
+import { MembersService } from './members.service';
 import { CustomDomainService } from './custom-domain.service';
-import { CreateInvitationDto, CreateDomainDto, AcceptInvitationDto, JoinOrganizationDto } from './dto';
+import { CreateInvitationDto, CreateDomainDto, AcceptInvitationDto, JoinOrganizationDto, UpdateMemberDto } from './dto';
 import { Tenant } from './decorators';
 import { Roles, Public, CurrentUser, ThrottleAuth } from '../auth/decorators';
 import { setAuthCookies } from '../auth/auth-cookies';
@@ -25,8 +27,41 @@ import { UserRole, JwtPayload, TenantContext } from '@threebugs/types';
 export class WorkspaceController {
   constructor(
     private invitationService: InvitationService,
+    private membersService: MembersService,
     private customDomainService: CustomDomainService,
   ) {}
+
+  @Get('members')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @ApiOperation({ summary: 'List everyone in the organization' })
+  async listMembers(@Tenant() tenant: TenantContext) {
+    return this.membersService.listMembers(tenant.organizationId);
+  }
+
+  @Patch('members/:id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Change the role of a member and the projects a client may see' })
+  async updateMember(
+    @Tenant() tenant: TenantContext,
+    @CurrentUser() actor: JwtPayload,
+    @Param('id') memberId: string,
+    @Body() dto: UpdateMemberDto,
+  ) {
+    await this.membersService.updateMember(tenant.organizationId, actor, memberId, dto);
+  }
+
+  @Delete('members/:id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove a member from the organization' })
+  async removeMember(
+    @Tenant() tenant: TenantContext,
+    @CurrentUser() actor: JwtPayload,
+    @Param('id') memberId: string,
+  ) {
+    await this.membersService.removeMember(tenant.organizationId, actor, memberId);
+  }
 
   @Post('invitations')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
@@ -58,6 +93,14 @@ export class WorkspaceController {
     @Param('id') invitationId: string,
   ) {
     return this.invitationService.revokeInvitation(tenant.organizationId, invitationId);
+  }
+
+  @Public()
+  @Post('invitations/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Show who an invitation token is for' })
+  async previewInvitation(@Body() dto: JoinOrganizationDto) {
+    return this.invitationService.previewInvitation(dto.token);
   }
 
   @Public()

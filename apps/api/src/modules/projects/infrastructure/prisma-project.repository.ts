@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../core/prisma/prisma.service';
+import { visibleProjects } from '../../../core/prisma/visible-projects';
 import { ProjectEntity } from '../domain/project.entity';
 import { IProjectRepository } from './project.repository.interface';
-import { ProjectStatus } from '@threebugs/types';
+import { ProjectStatus, TenantContext } from '@threebugs/types';
 
 @Injectable()
 export class PrismaProjectRepository implements IProjectRepository {
@@ -22,8 +23,8 @@ export class PrismaProjectRepository implements IProjectRepository {
     );
   }
 
-  async findById(id: string, organizationId: string): Promise<ProjectEntity | null> {
-    const raw = await this.prisma.project.findFirst({ where: { id, organizationId } });
+  async findById(id: string, tenant: TenantContext): Promise<ProjectEntity | null> {
+    const raw = await this.prisma.project.findFirst({ where: { id, ...visibleProjects(tenant) } });
     return raw ? this.mapToDomain(raw) : null;
   }
 
@@ -32,10 +33,10 @@ export class PrismaProjectRepository implements IProjectRepository {
     return raw ? this.mapToDomain(raw) : null;
   }
 
-  async findAll(params: { organizationId: string; page: number; limit: number; search?: string }): Promise<{ projects: ProjectEntity[]; total: number }> {
-    const { organizationId, page, limit, search } = params;
+  async findAll(params: { tenant: TenantContext; page: number; limit: number; search?: string }): Promise<{ projects: ProjectEntity[]; total: number }> {
+    const { tenant, page, limit, search } = params;
     const where = {
-      organizationId,
+      ...visibleProjects(tenant),
       ...(search && { name: { contains: search, mode: 'insensitive' as const } }),
     };
 

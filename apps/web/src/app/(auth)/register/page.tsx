@@ -11,7 +11,7 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Join thousands of engineering teams building high-performing software."
+      subtitle="Your own workspace is created with it."
     >
       <RegisterForm />
     </AuthLayout>

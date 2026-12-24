@@ -1,5 +1,5 @@
-import { IsEmail, IsEnum, IsNotEmpty } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { ArrayUnique, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UserRole } from '@threebugs/types';
 
 export class CreateInvitationDto {
@@ -12,4 +12,10 @@ export class CreateInvitationDto {
   @IsEnum(UserRole)
   @IsNotEmpty()
   role: UserRole;
+
+  @ApiPropertyOptional({ type: [String], description: 'For clients: the projects they may see' })
+  @IsUUID(undefined, { each: true })
+  @ArrayUnique()
+  @IsOptional()
+  projectIds?: string[];
 }

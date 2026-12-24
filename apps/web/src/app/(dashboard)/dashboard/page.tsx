@@ -1,5 +1,5 @@
-import React from 'react';
 import { Metadata } from 'next';
+import { DashboardPageContent } from '@/features/projects';
 
 export const metadata: Metadata = {
   title: 'Dashboard | Three Bugs Workspace',
@@ -7,10 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function DashboardPage() {
-  return (
-    <div className="p-8 text-white">
-      <h1 className="text-2xl font-bold mb-2">Workspace Dashboard</h1>
-      <p className="text-sm text-zinc-400">Welcome to Three Bugs Workspace.</p>
-    </div>
-  );
+  return <DashboardPageContent />;
 }

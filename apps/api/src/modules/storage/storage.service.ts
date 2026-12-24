@@ -11,9 +11,10 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { visibleProjects } from '../../core/prisma/visible-projects';
 import { MalwareScannerService } from './malware-scanner.service';
 import { InitiateUploadDto, CompleteUploadDto } from './dto';
-import { ScanStatus, PresignedPartUrlDto } from '@threebugs/types';
+import { ScanStatus, PresignedPartUrlDto, TenantContext } from '@threebugs/types';
 
 @Injectable()
 export class StorageService {
@@ -146,12 +147,19 @@ export class StorageService {
   /**
    * Retrieves attachment metadata and generates presigned download URL
    */
-  async getAttachment(attachmentId: string, orgId: string) {
+  async getAttachment(attachmentId: string, tenant: TenantContext) {
     const attachment = await this.prisma.attachment.findUnique({
       where: { id: attachmentId },
     });
 
-    if (!attachment || attachment.organizationId !== orgId) {
+    if (!attachment || attachment.organizationId !== tenant.organizationId) {
+      throw new NotFoundException('Attachment not found');
+    }
+    // A client may only open files of a project shared with them.
+    if (
+      tenant.clientId &&
+      !(await this.prisma.project.count({ where: { id: attachment.projectId ?? '', ...visibleProjects(tenant) } }))
+    ) {
       throw new NotFoundException('Attachment not found');
     }
 

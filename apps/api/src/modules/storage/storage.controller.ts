@@ -52,7 +52,7 @@ export class StorageController {
     @Tenant() tenant: TenantContext,
     @Param('id') attachmentId: string,
   ) {
-    return this.storageService.getAttachment(attachmentId, tenant.organizationId);
+    return this.storageService.getAttachment(attachmentId, tenant);
   }
 
   @Delete('attachments/:id')

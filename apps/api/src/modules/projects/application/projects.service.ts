@@ -49,19 +49,19 @@ export class ProjectsService {
     return saved;
   }
 
-  async getProjectById(id: string, organizationId: string): Promise<ProjectEntity> {
-    const project = await this.projectRepository.findById(id, organizationId);
+  async getProjectById(id: string, tenant: TenantContext): Promise<ProjectEntity> {
+    const project = await this.projectRepository.findById(id, tenant);
     if (!project) {
       throw new NotFoundException(`Project with ID '${id}' not found`);
     }
     return project;
   }
 
-  async listProjects(params: { organizationId: string; page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<ProjectEntity>> {
+  async listProjects(params: { tenant: TenantContext; page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<ProjectEntity>> {
     const page = params.page || 1;
     const limit = params.limit || 20;
     const { projects, total } = await this.projectRepository.findAll({
-      organizationId: params.organizationId,
+      tenant: params.tenant,
       page,
       limit,
       search: params.search,
@@ -82,8 +82,8 @@ export class ProjectsService {
     };
   }
 
-  async updateProject(id: string, organizationId: string, dto: UpdateProjectDto): Promise<ProjectEntity> {
-    const project = await this.getProjectById(id, organizationId);
+  async updateProject(id: string, tenant: TenantContext, dto: UpdateProjectDto): Promise<ProjectEntity> {
+    const project = await this.getProjectById(id, tenant);
 
     if (dto.name) {
       const newSlug = slugify(dto.name);
@@ -104,8 +104,8 @@ export class ProjectsService {
     return this.projectRepository.save(project);
   }
 
-  async deleteProject(id: string, organizationId: string): Promise<boolean> {
-    await this.getProjectById(id, organizationId);
+  async deleteProject(id: string, tenant: TenantContext): Promise<boolean> {
+    await this.getProjectById(id, tenant);
     return this.projectRepository.delete(id);
   }
 }

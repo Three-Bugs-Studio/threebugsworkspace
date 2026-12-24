@@ -1,10 +1,10 @@
 import { z } from 'zod';
+import { ProjectStatus } from '@threebugs/types';
 
-export const createProjectSchema = z.object({
-  name: z.string().min(2, 'Project name must be at least 2 characters').max(100),
-  description: z.string().optional(),
-  organizationId: z.string().uuid('Invalid Organization ID'),
-  workspaceId: z.string().uuid('Invalid Workspace ID'),
+export const projectSchema = z.object({
+  name: z.string().trim().min(2, 'Project name must be at least 2 characters').max(100),
+  description: z.string().trim(),
+  status: z.nativeEnum(ProjectStatus).optional(),
 });
 
-export type CreateProjectSchemaInput = z.infer<typeof createProjectSchema>;
+export type ProjectSchemaInput = z.infer<typeof projectSchema>;

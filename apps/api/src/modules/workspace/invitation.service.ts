@@ -10,13 +10,14 @@ import {
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@threebugs/database';
-import { UserRole, InvitationStatus, JwtPayload } from '@threebugs/types';
+import { UserRole, InvitationPreviewDto, InvitationStatus, JwtPayload } from '@threebugs/types';
 import { env } from '../../core/env';
 import { MailService } from '../../core/mail/mail.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { AuthTokenResult } from '../auth/types';
 import { CreateInvitationDto, AcceptInvitationDto } from './dto';
+import { assertOwnProjects, lockMembers } from './members.service';
 
 // The token is left out on purpose: only the invited mailbox may see it.
 const PUBLIC_FIELDS = {
@@ -25,6 +26,7 @@ const PUBLIC_FIELDS = {
   email: true,
   role: true,
   invitedById: true,
+  projectIds: true,
   status: true,
   expiresAt: true,
   createdAt: true,
@@ -52,6 +54,9 @@ export class InvitationService {
       throw new ConflictException('User is already a member of this organization');
     }
 
+    const projectIds = dto.role === UserRole.CLIENT ? (dto.projectIds ?? []) : [];
+    await assertOwnProjects(this.prisma, organizationId, projectIds);
+
     const token = randomBytes(24).toString('hex');
     const invitation = await this.prisma.organizationInvitation.create({
       data: {
@@ -60,6 +65,7 @@ export class InvitationService {
         role: dto.role,
         token,
         invitedById: inviter.sub,
+        projectIds,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         status: InvitationStatus.PENDING,
       },
@@ -105,17 +111,40 @@ export class InvitationService {
     });
   }
 
+  /** Whoever holds the token owns the invited mailbox, so they may know if it already has an account. */
+  async previewInvitation(token: string): Promise<InvitationPreviewDto> {
+    const invitation = await this.prisma.organizationInvitation.findFirst({
+      where: { token, status: InvitationStatus.PENDING, expiresAt: { gt: new Date() } },
+      include: { organization: true },
+    });
+    if (!invitation) {
+      throw new BadRequestException('Invitation is invalid, expired, or already used');
+    }
+    const { email, role, organization } = invitation;
+    const hasAccount = (await this.prisma.user.count({ where: { email } })) > 0;
+    return { organizationName: organization.name, email, role: role as UserRole, hasAccount };
+  }
+
   /** For people without an account: creates it. */
   async acceptInvitation(dto: AcceptInvitationDto): Promise<AuthTokenResult> {
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
     const user = await this.prisma.$transaction(async (tx) => {
-      const { email, role, organizationId, workspaceId } = await this.claimInvitation(tx, dto.token);
+      const { email, role, organizationId, workspaceId, clientProjects } = await this.claimInvitation(tx, dto.token);
       if (await tx.user.findUnique({ where: { email } })) {
         throw new ConflictException('You already have an account. Log in, then join the organization.');
       }
       return tx.user.create({
-        data: { email, name: dto.name, passwordHash, role, organizationId, workspaceId, emailVerifiedAt: new Date() },
+        data: {
+          email,
+          name: dto.name,
+          passwordHash,
+          role,
+          organizationId,
+          workspaceId,
+          emailVerifiedAt: new Date(),
+          clientProjects: { create: clientProjects },
+        },
       });
     });
 
@@ -125,7 +154,7 @@ export class InvitationService {
   /** For people with an account: moves them, and only if they are logged in as the invited person. */
   async joinOrganization(userId: string, token: string): Promise<AuthTokenResult> {
     const user = await this.prisma.$transaction(async (tx) => {
-      const { email, role, organizationId, workspaceId } = await this.claimInvitation(tx, token);
+      const { email, role, organizationId, workspaceId, clientProjects } = await this.claimInvitation(tx, token);
       const current = await tx.user.findUnique({ where: { id: userId } });
       if (current?.email !== email) {
         throw new ForbiddenException('This invitation is for a different email address');
@@ -133,7 +162,13 @@ export class InvitationService {
       await this.assertOrganizationNotAbandoned(tx, current);
       return tx.user.update({
         where: { id: userId },
-        data: { role, organizationId, workspaceId, emailVerifiedAt: current.emailVerifiedAt ?? new Date() },
+        data: {
+          role,
+          organizationId,
+          workspaceId,
+          emailVerifiedAt: current.emailVerifiedAt ?? new Date(),
+          clientProjects: { deleteMany: {}, create: clientProjects },
+        },
       });
     });
 
@@ -149,11 +184,22 @@ export class InvitationService {
     if (count === 0) {
       throw new BadRequestException('Invitation is invalid, expired, or already used');
     }
-    const { email, role, organizationId, organization } = await tx.organizationInvitation.findUniqueOrThrow({
+    const { email, role, organizationId, organization, projectIds } = await tx.organizationInvitation.findUniqueOrThrow({
       where: { token },
       include: { organization: { include: { workspaces: true } } },
     });
-    return { email, role, organizationId, workspaceId: organization.workspaces[0]?.id || null };
+    // A project may have been deleted since the invitation was sent.
+    const projects = await tx.project.findMany({
+      where: { id: { in: projectIds }, organizationId },
+      select: { id: true },
+    });
+    return {
+      email,
+      role,
+      organizationId,
+      workspaceId: organization.workspaces[0]?.id || null,
+      clientProjects: projects.map(({ id }) => ({ projectId: id })),
+    };
   }
 
   /** A user belongs to one organization, so its last owner leaving would lock everyone out of its projects. */
@@ -164,6 +210,7 @@ export class InvitationService {
     const { id, role, organizationId } = user;
     if (role !== UserRole.OWNER || !organizationId) return;
 
+    await lockMembers(tx, organizationId);
     const others = { organizationId, id: { not: id } };
     if (await tx.user.count({ where: { ...others, role: UserRole.OWNER } })) return;
     if ((await tx.user.count({ where: others })) || (await tx.project.count({ where: { organizationId } }))) {

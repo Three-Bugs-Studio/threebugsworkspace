@@ -20,7 +20,7 @@ export class TasksController {
     @Tenant() tenant: TenantContext,
     @Param('projectId') projectId: string,
   ) {
-    return this.tasksService.getTasksByProject(projectId, tenant.organizationId);
+    return this.tasksService.getTasksByProject(projectId, tenant);
   }
 
   @Post()

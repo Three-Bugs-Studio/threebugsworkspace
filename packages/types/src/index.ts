@@ -109,6 +109,8 @@ export interface AuthUserResponse {
 export interface TenantContext {
   organizationId: string;
   workspaceId?: string | null;
+  /** The user id when the user is a client. Clients only see the projects shared with them. */
+  clientId?: string;
 }
 
 export interface OrganizationInvitationDto extends BaseEntity {
@@ -116,8 +118,38 @@ export interface OrganizationInvitationDto extends BaseEntity {
   email: string;
   role: UserRole;
   invitedById: string;
+  projectIds: string[];
   status: InvitationStatus;
   expiresAt: Date;
+}
+
+export interface CreateInvitationInput {
+  email: string;
+  role: UserRole;
+  /** For clients: the projects they may see. */
+  projectIds?: string[];
+}
+
+export interface UpdateMemberInput {
+  role: UserRole;
+  /** For clients: every project they may see. */
+  projectIds?: string[];
+}
+
+export interface InvitationPreviewDto {
+  organizationName: string;
+  email: string;
+  role: UserRole;
+  hasAccount: boolean;
+}
+
+export interface OrganizationMemberDto {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  /** Only filled for clients. Everyone else sees all projects. */
+  projectIds: string[];
 }
 
 export interface CustomDomainDto extends BaseEntity {
@@ -204,7 +236,7 @@ export interface CreateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   assigneeId?: string;
-  dueDate?: Date;
+  dueDate?: string;
   dependsOnTaskIds?: string[];
 }
 
@@ -214,7 +246,7 @@ export interface UpdateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   assigneeId?: string | null;
-  dueDate?: Date | null;
+  dueDate?: string | null;
 }
 
 export interface MoveTaskInput {

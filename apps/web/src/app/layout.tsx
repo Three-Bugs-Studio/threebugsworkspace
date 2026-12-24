@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Be_Vietnam_Pro } from 'next/font/google';
+import { Be_Vietnam_Pro, IBM_Plex_Mono } from 'next/font/google';
 import { Providers } from './providers';
 import './globals.css';
 
@@ -10,10 +10,17 @@ const beVietnamPro = Be_Vietnam_Pro({
   variable: '--font-be-vietnam-pro',
 });
 
+const ibmPlexMono = IBM_Plex_Mono({
+  weight: ['400', '500', '600'],
+  subsets: ['latin', 'vietnamese'],
+  display: 'swap',
+  variable: '--font-ibm-plex-mono',
+});
+
 export const metadata: Metadata = {
-  title: 'Three Bugs Workspace — Studio & Client Software Delivery Platform',
+  title: 'Three Bugs Workspace | Projects your clients can follow',
   description:
-    'Enterprise workspace, project delivery, and client portal platform for software studios and agencies.',
+    "One board for your studio's projects, and a clear view of the progress for your clients.",
   icons: {
     icon: [
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
@@ -31,9 +38,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={beVietnamPro.variable}>
+    <html lang="en" className={`${beVietnamPro.variable} ${ibmPlexMono.variable}`}>
       <body className={`${beVietnamPro.className} bg-[#090909] text-[#F5F5F3] antialiased min-h-screen`}>
-        <div className="crt-overlay" />
         <Providers>{children}</Providers>
       </body>
     </html>
