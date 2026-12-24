@@ -19,6 +19,7 @@ describe('Storage & Malware Scanner Services', () => {
         update: jest.fn(),
         delete: jest.fn(),
       },
+      project: { count: jest.fn() },
     };
 
     configService = {
@@ -48,6 +49,25 @@ describe('Storage & Malware Scanner Services', () => {
   it('should be defined', () => {
     expect(storageService).toBeDefined();
     expect(malwareScannerService).toBeDefined();
+  });
+
+  it('should give a client only the files of a project shared with them', async () => {
+    prismaService.attachment.findUnique.mockResolvedValue({
+      id: 'att-1',
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      fileKey: 'org-1/file.pdf',
+      scanStatus: ScanStatus.CLEAN,
+    });
+    const client = { organizationId: 'org-1', clientId: 'user-1' };
+
+    prismaService.project.count.mockResolvedValue(0);
+    await expect(storageService.getAttachment('att-1', client)).rejects.toThrow('not found');
+    prismaService.project.count.mockResolvedValue(1);
+    await expect(storageService.getAttachment('att-1', client)).resolves.toMatchObject({ id: 'att-1' });
+    expect(prismaService.project.count).toHaveBeenCalledWith({
+      where: { id: 'project-1', organizationId: 'org-1', clients: { some: { userId: 'user-1' } } },
+    });
   });
 
   describe('MalwareScannerService', () => {
