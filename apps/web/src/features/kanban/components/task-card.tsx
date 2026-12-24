@@ -21,7 +21,7 @@ const PRIORITY_COLORS: Record<TaskPriority, string> = {
 };
 
 type TaskCardData = Pick<TaskDto, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'dependencies'> &
-  Partial<Pick<TaskDto, 'labels' | 'assignee' | 'isInternal'>>;
+  Partial<Pick<TaskDto, 'number' | 'labels' | 'assignee' | 'isInternal'>>;
 
 export const TaskCard: React.FC<{ task: TaskCardData }> = ({ task }) => {
   const formats = useFormats();
@@ -50,6 +50,7 @@ export const TaskCard: React.FC<{ task: TaskCardData }> = ({ task }) => {
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-text-muted">
+        {task.number && <span>TASK-{task.number}</span>}
         <span className={PRIORITY_COLORS[task.priority]}>{PRIORITY_LABELS[task.priority]}</span>
         {task.isInternal && <span className="text-purple-300">Internal</span>}
         {isBlocked && <span className="text-amber-300">Blocked by {openDependencies}</span>}
