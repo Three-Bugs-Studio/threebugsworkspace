@@ -61,6 +61,13 @@ model Organization {
   id            String                   @id @default(uuid())
   name          String
   slug          String                   @unique
+  /// How dates, numbers and money look for everyone in the organization.
+  locale        String                   @default("en-US")
+  currency      String                   @default("USD")
+  /// Empty: everyone sees the time zone of their own device.
+  timezone      String?
+  /// 0 is Sunday, 1 is Monday.
+  weekStartsOn  Int                      @default(1)
   createdAt     DateTime                 @default(now())
   updatedAt     DateTime                 @updatedAt
   workspaces    Workspace[]
@@ -88,16 +95,16 @@ model Workspace {
 }
 
 model User {
-  id                  String          @id @default(uuid())
-  email               String          @unique
+  id                  String             @id @default(uuid())
+  email               String             @unique
   name                String
   passwordHash        String?
   avatarUrl           String?
-  provider            String?         @default("local")
+  provider            String?            @default("local")
   providerId          String?
   /// Set once the owner of the address has proved it. Empty means anyone could have registered it.
   emailVerifiedAt     DateTime?
-  role                UserRole        @default(MEMBER)
+  role                UserRole           @default(MEMBER)
   organizationId      String?
   workspaceId         String?
   refreshTokens       RefreshToken[]
@@ -105,14 +112,43 @@ model User {
   assignedTasks       Task[]
   comments            TaskComment[]
   activities          TaskActivity[]
-  notifications       Notification[]  @relation("NotificationRecipient")
-  causedNotifications Notification[]  @relation("NotificationActor")
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  notifications       Notification[]     @relation("NotificationRecipient")
+  causedNotifications Notification[]     @relation("NotificationActor")
+  accountTokens       AccountToken[]
+  /// Sessions from before this moment are over.
+  passwordChangedAt   DateTime?
+  /// Empty: use the time zone of the organization.
+  timezone            String?
+  /// Kinds that do not show up in the bell. Stored as "off", so that a new kind starts switched on.
+  mutedNotifications  NotificationType[] @default([])
+  /// Kinds that are also sent by email.
+  emailNotifications  NotificationType[] @default([])
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
   @@unique([provider, providerId])
   @@index([organizationId])
   @@map("tb_users")
+}
+
+enum AccountTokenType {
+  PASSWORD_RESET
+  EMAIL_CHANGE
+}
+
+/// A link that was sent by email. Works once.
+model AccountToken {
+  id        String           @id @default(uuid())
+  tokenHash String           @unique
+  type      AccountTokenType
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newEmail  String?
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@map("tb_account_tokens")
 }
 
 model RefreshToken {
