@@ -9,7 +9,7 @@ import { UserRole, JwtPayload, TenantContext } from '@threebugs/types';
 
 @ApiTags('Tasks & Kanban')
 @ApiBearerAuth()
-@Controller('api/v1/projects/:projectId/tasks')
+@Controller('projects/:projectId/tasks')
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
@@ -33,8 +33,7 @@ export class TasksController {
     @Param('projectId') projectId: string,
     @Body() dto: CreateTaskDto,
   ) {
-    const workspaceId = tenant.workspaceId || user.workspaceId || '';
-    return this.tasksService.createTask(tenant.organizationId, workspaceId, projectId, user.sub, dto);
+    return this.tasksService.createTask(tenant.organizationId, projectId, user.sub, dto);
   }
 
   @Patch(':id')
