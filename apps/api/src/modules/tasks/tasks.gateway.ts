@@ -9,11 +9,15 @@ import {
   WsException,
 } from '@nestjs/websockets';
 import { Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
-import { JwtPayload, TaskDto, TaskStatus, UserPresence } from '@threebugs/types';
+import { JwtPayload, TaskDto, TaskStatus, UserPresence, UserRole } from '@threebugs/types';
 import { allowedOrigins } from '../../core/env';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { visibleProjects } from '../../core/prisma/visible-projects';
+import { toTenant } from '../workspace/decorators/tenant.decorator';
+import { MEMBER_ACCESS_CHANGED } from '../workspace/members.service';
 
 @WebSocketGateway({
   cors: {
@@ -41,6 +45,7 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const token = /(?:^|;\s*)access_token=([^;]+)/.exec(client.handshake.headers.cookie ?? '')?.[1];
     try {
       client.data.user = this.jwtService.verify<JwtPayload>(token ?? '');
+      client.join(`user:${client.data.user.sub}`);
     } catch {
       client.disconnect(true);
       return;
@@ -53,20 +58,32 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.cleanupClientPresence(client.id);
   }
 
+  /** Their browser reconnects by itself, and joining a board checks the access again. */
+  @OnEvent(MEMBER_ACCESS_CHANGED)
+  handleMemberAccessChanged(userId: string) {
+    this.server.in(`user:${userId}`).disconnectSockets();
+  }
+
   @SubscribeMessage('join_project')
   async handleJoinProject(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: { projectId: string },
   ) {
-    const { sub, organizationId } = (client.data.user ?? {}) as Partial<JwtPayload>;
-    if (!sub || !organizationId || typeof payload?.projectId !== 'string') {
+    const { sub } = (client.data.user ?? {}) as Partial<JwtPayload>;
+    if (!sub || typeof payload?.projectId !== 'string') {
       throw new WsException('Project not found');
     }
-    const [project, user] = await Promise.all([
-      this.prisma.project.findFirst({ where: { id: payload.projectId, organizationId }, select: { id: true } }),
-      this.prisma.user.findUnique({ where: { id: sub } }),
-    ]);
-    if (!project || !user) {
+    // The token may be older than the last change to this member.
+    const user = await this.prisma.user.findUnique({ where: { id: sub } });
+    if (!user?.organizationId) {
+      throw new WsException('Project not found');
+    }
+    const tenant = toTenant({ ...user, sub, role: user.role as UserRole });
+    const project = await this.prisma.project.findFirst({
+      where: { id: payload.projectId, ...visibleProjects(tenant) },
+      select: { id: true },
+    });
+    if (!project) {
       throw new WsException('Project not found');
     }
     // The client may have left while the queries ran.
