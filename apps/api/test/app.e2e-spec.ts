@@ -70,7 +70,7 @@ const createFileStore = () =>
   });
 
 // Above the default of 5, so that the tests can create enough accounts within a minute.
-const AUTH_LIMIT = 10;
+const AUTH_LIMIT = 15;
 
 const startApi = (env: Record<string, string>) =>
   spawn(process.execPath, ['dist/main.js'], {
@@ -910,6 +910,156 @@ describe('API', () => {
       expect((await call('PUT', `/ideas/${idea.id}/vote`, { as: bob })).status).toBe(404);
       expect((await call('DELETE', `/ideas/${idea.id}`, { as: clientA })).status).toBe(403);
       expect((await call('DELETE', `/ideas/${idea.id}`, { as: owner })).status).toBe(204);
+    });
+  });
+
+  describe('planning and teamwork', () => {
+    const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+    let owner: Session;
+    let member: Session;
+    let client: Session;
+    let project: string;
+    let tasks: string;
+    const today = new Date().toISOString().slice(0, 10);
+    const waitFor = async <T>(read: () => Promise<T | undefined | null | false>): Promise<T> => {
+      for (let i = 0; i < 200; i++) {
+        const value = await read();
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error('Waited too long');
+    };
+
+    beforeAll(async () => {
+      owner = alice;
+      const organizationId = owner.user.organizationId;
+      [member, client] = [await register('hana'), await register('ivan')];
+      await prisma.user.update({ where: { id: member.user.id }, data: { role: 'MEMBER', organizationId } });
+      await prisma.user.update({ where: { id: client.user.id }, data: { role: 'CLIENT', organizationId } });
+      project = (await call('POST', '/projects', { as: owner, body: { name: `Planning ${run}` } })).body.id;
+      tasks = `/projects/${project}/tasks`;
+      await prisma.projectClient.create({ data: { userId: client.user.id, projectId: project } });
+    });
+    afterAll(() => prisma.$disconnect());
+
+    it('keeps the dates of a task in order, and measures the work', async () => {
+      const dates = { startDate: '2026-05-04', dueDate: '2026-05-08' };
+      const wrong = { startDate: '2026-05-09', dueDate: '2026-05-08' };
+      expect((await call('POST', tasks, { as: owner, body: { title: 'Wrong', ...wrong } })).status).toBe(400);
+      const { body: task } = await call('POST', tasks, { as: owner, body: { title: 'Plan', ...dates } });
+      expect(task).toMatchObject({ startDate: '2026-05-04T00:00:00.000Z', startedAt: null, completedAt: null });
+      const update = (body: object, as = owner) => call('PATCH', `${tasks}/${task.id}`, { as, body });
+      expect((await update({ startDate: '2026-05-09' })).status).toBe(400);
+      expect((await update({ dueDate: '2026-05-01' })).status).toBe(400);
+      expect((await update(dates, client)).status).toBe(403);
+      expect((await update({ startDate: '2026-05-11', dueDate: '2026-05-12' })).status).toBe(200);
+      expect((await update({ startDate: null })).body.startDate).toBeNull();
+
+      const { startedAt } = (await update({ status: 'IN_PROGRESS' })).body;
+      expect(startedAt).toBeTruthy();
+      const done = (await update({ status: 'DONE' })).body;
+      expect(done.startedAt).toBe(startedAt);
+      expect(done.completedAt).toBeTruthy();
+      expect((await update({ title: 'Plan 2' })).body.completedAt).toBe(done.completedAt);
+      expect((await update({ status: 'TODO' })).body.completedAt).toBeNull();
+      await update({ status: 'DONE' });
+    });
+
+    it('shows analytics to the team of the studio only', async () => {
+      const query = `/analytics?projectId=${project}&from=${today}&to=${today}`;
+      const { body } = await call('GET', query, { as: member });
+      expect(body.completed).toBe(1);
+      expect(body.averageCycleDays).toBeGreaterThanOrEqual(0);
+      expect(body.days).toEqual([{ date: today, completed: 1, open: 0, planned: expect.any(Number) }]);
+      expect((await call('GET', `${query}&memberId=${member.user.id}`, { as: member })).body.completed).toBe(0);
+      expect((await call('GET', query, { as: bob })).body.completed).toBe(0);
+      expect((await call('GET', query, { as: client })).status).toBe(403);
+      for (const range of ['from=2026-02-02&to=2026-02-01', 'from=2020-01-01&to=2026-01-01', 'from=x&to=y', 'from=2026-02-31&to=2026-03-01']) {
+        expect((await call('GET', `/analytics?${range}`, { as: member })).status).toBe(400);
+      }
+    });
+
+    it('creates recurring tasks once per day, also with two servers', async () => {
+      const path = `/projects/${project}/recurring-tasks`;
+      const template = { title: 'Weekly report', description: 'Numbers', frequency: 'WEEKLY', startOn: today, assigneeId: member.user.id };
+      expect((await call('POST', path, { as: client, body: template })).status).toBe(403);
+      expect((await call('POST', path, { as: bob, body: template })).status).toBe(404);
+      expect((await call('POST', path, { as: owner, body: { ...template, assigneeId: client.user.id } })).status).toBe(400);
+      const created = await call('POST', path, { as: owner, body: template });
+      expect(created.status).toBe(201);
+
+      const reports = async () =>
+        (await call('GET', tasks, { as: owner })).body.filter(({ title }: { title: string }) => title === 'Weekly report');
+      expect(await reports()).toEqual([
+        expect.objectContaining({ description: 'Numbers', assigneeId: member.user.id, dueDate: `${today}T00:00:00.000Z` }),
+      ]);
+      const week = new Date(Date.parse(today) + 7 * 24 * 3600 * 1000).toISOString();
+      expect((await call('GET', path, { as: owner })).body[0].nextRunOn).toBe(week);
+
+      // Off and on again on the same day must not create it twice.
+      const item = `${path}/${created.body.id}`;
+      expect((await call('PATCH', item, { as: bob, body: { isActive: false } })).status).toBe(404);
+      for (const isActive of [false, true]) {
+        expect((await call('PATCH', item, { as: owner, body: { isActive } })).status).toBe(204);
+      }
+      expect(await reports()).toHaveLength(1);
+
+      // The day has come, and two servers look at the same time.
+      const { id } = created.body;
+      await prisma.recurringTask.update({ where: { id }, data: { nextRunOn: new Date('2026-01-01') } });
+      const servers = [startApi({ PORT: '0' }), startApi({ PORT: '0' })];
+      try {
+        await Promise.all(
+          servers.map((server) =>
+            new Promise<void>((resolve) => server.stdout!.on('data', (chunk) => String(chunk).includes('API Server running') && resolve())),
+          ),
+        );
+        await waitFor(async () => (await reports()).length > 1);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(await reports()).toHaveLength(2);
+      } finally {
+        servers.forEach((server) => server.kill());
+      }
+      expect((await call('GET', path, { as: owner })).body[0].nextRunOn).toBe(week);
+
+      expect((await call('DELETE', item, { as: member })).status).toBe(204);
+      expect(await reports()).toHaveLength(2);
+    }, 30_000);
+
+    it('keeps chats inside the team, and direct messages between two people', async () => {
+      const room = `/chat/projects/${project}`;
+      const direct = (other: Session) => `/chat/people/${other.user.id}`;
+      const rooms = async (as: Session) => (await call('GET', '/chat/rooms', { as })).body as { id: string; unread: number }[];
+      const unread = async (as: Session, id: string) => (await rooms(as)).find((each) => each.id === id)?.unread;
+
+      let events = 0;
+      const socket = io(`${base.replace('/api/v1', '')}/kanban`, { transports: ['websocket'], extraHeaders: { cookie: member.cookie } });
+      await new Promise((resolve) => socket.on('ready', resolve));
+      socket.on('chat', () => events++);
+
+      expect((await call('POST', `${room}/messages`, { as: owner, body: { body: 'Hello team' } })).status).toBe(201);
+      expect((await call('POST', `${direct(member)}/messages`, { as: owner, body: { body: 'Only for you' } })).status).toBe(201);
+      await waitFor(async () => events === 2);
+      expect(await rooms(owner)).toContainEqual(expect.objectContaining({ id: member.user.id, isOnline: true }));
+      socket.close();
+
+      expect([await unread(member, project), await unread(member, owner.user.id)]).toEqual([1, 1]);
+      expect(await unread(owner, project)).toBe(0);
+      const messages = await call('GET', `${direct(owner)}/messages`, { as: member });
+      expect(messages.body.data.map(({ body }: { body: string }) => body)).toEqual(['Only for you']);
+      expect((await call('POST', `${direct(owner)}/read`, { as: member })).status).toBe(204);
+      expect([await unread(member, project), await unread(member, owner.user.id)]).toEqual([1, 0]);
+
+      for (const path of [room, direct(member), direct(owner)]) {
+        expect((await call('GET', `${path}/messages`, { as: client })).status).toBe(403);
+        expect((await call('GET', `${path}/messages`, { as: bob })).status).toBe(404);
+        expect((await call('POST', `${path}/messages`, { as: bob, body: { body: 'x' } })).status).toBe(404);
+      }
+      expect((await call('GET', '/chat/rooms', { as: client })).status).toBe(403);
+      expect((await call('POST', `${direct(client)}/messages`, { as: owner, body: { body: 'x' } })).status).toBe(404);
+      expect((await call('GET', '/chat/other/1/messages', { as: owner })).status).toBe(400);
+      // Direct messages stay out of the log that owners read.
+      expect(await prisma.auditLog.count({ where: { path: { contains: '/chat/' } } })).toBe(0);
     });
   });
 
