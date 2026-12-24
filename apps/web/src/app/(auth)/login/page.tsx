@@ -11,7 +11,7 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Enter your credentials to access your workspaces and active projects."
+      subtitle="Sign in to open your projects."
     >
       <LoginForm />
     </AuthLayout>
