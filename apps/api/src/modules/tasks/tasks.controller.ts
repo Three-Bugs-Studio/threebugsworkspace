@@ -41,10 +41,11 @@ export class TasksController {
   @ApiOperation({ summary: 'Update task properties' })
   async updateTask(
     @Tenant() tenant: TenantContext,
+    @CurrentUser() user: JwtPayload,
     @Param('id') taskId: string,
     @Body() dto: UpdateTaskDto,
   ) {
-    return this.tasksService.updateTask(taskId, tenant.organizationId, dto);
+    return this.tasksService.updateTask(taskId, tenant.organizationId, user.sub, dto);
   }
 
   @Post(':id/move')
