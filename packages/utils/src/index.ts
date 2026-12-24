@@ -10,6 +10,11 @@ export function slugify(text: string): string {
 
 type DateInput = Date | string;
 
+/** The calendar day of a moment in a time zone, like 2026-01-31. */
+export const dayIn = (moment: DateInput, timeZone = 'UTC'): string =>
+  // Sweden writes dates like that.
+  new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date(moment));
+
 /** Without a time zone, the one of the device is used. */
 export function createFormats({ locale = 'en-US', currency = 'USD', timeZone }: { locale?: string; currency?: string; timeZone?: string }) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone });
