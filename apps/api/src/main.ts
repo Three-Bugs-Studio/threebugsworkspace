@@ -3,15 +3,20 @@ import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import { allowedOrigins, env } from './core/env';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Only a proxy on a private address (Nginx) may say who the client is.
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({
-    origin: process.env.ALLOWED_ORIGINS?.split(',') || 'http://localhost:3000',
+    origin: allowedOrigins,
     credentials: true,
   });
 
@@ -35,7 +40,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);
 
-  const port = process.env.PORT || 4000;
+  const port = env.PORT;
   await app.listen(port);
   console.log(`🚀 API Server running on port http://localhost:${port}/api/v1`);
 }
