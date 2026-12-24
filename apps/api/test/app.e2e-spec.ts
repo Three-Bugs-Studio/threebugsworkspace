@@ -50,9 +50,12 @@ const createSmtpSink = () =>
     socket.on('error', () => undefined);
   });
 
+// Above the default of 5, so that the tests can create enough accounts within a minute.
+const AUTH_LIMIT = 10;
+
 const startApi = (env: Record<string, string>) =>
   spawn(process.execPath, ['dist/main.js'], {
-    env: { ...process.env, DATABASE_URL: databaseUrl, JWT_SECRET: randomUUID() + randomUUID(), ...env },
+    env: { ...process.env, DATABASE_URL: databaseUrl, JWT_SECRET: randomUUID() + randomUUID(), THROTTLE_AUTH_LIMIT: String(AUTH_LIMIT), ...env },
   });
 
 async function call(method: string, path: string, options: { as?: Session; body?: unknown; headers?: Record<string, string> } = {}) {
@@ -208,8 +211,11 @@ describe('API', () => {
   });
 
   describe('invitations', () => {
-    const invite = async (email: string) => {
-      const response = await call('POST', '/organizations/invitations', { as: bob, body: { email, role: 'CLIENT' } });
+    const invite = async (email: string, projectIds?: string[]) => {
+      const response = await call('POST', '/organizations/invitations', {
+        as: bob,
+        body: { email, role: 'CLIENT', projectIds },
+      });
       expect(response.status).toBe(201);
       const mail = mails[mails.length - 1];
       expect(mail).toContain(email);
@@ -252,9 +258,9 @@ describe('API', () => {
 
     it('lets a client read projects but not change them', async () => {
       const erin = await register('erin');
-      const { token } = await invite(erin.user.email);
-      const client = toSession(await call('POST', '/organizations/invitations/join', { as: erin, body: { token } }));
       const project = await call('POST', '/projects', { as: bob, body: { name: `Client work ${run}` } });
+      const { token } = await invite(erin.user.email, [project.body.id]);
+      const client = toSession(await call('POST', '/organizations/invitations/join', { as: erin, body: { token } }));
       const path = `/projects/${project.body.id}`;
 
       expect((await call('GET', path, { as: client })).status).toBe(200);
@@ -262,6 +268,155 @@ describe('API', () => {
       expect((await call('PATCH', path, { as: client, body: { name: 'Changed' } })).status).toBe(403);
       expect((await call('DELETE', path, { as: client })).status).toBe(403);
       expect((await call('PATCH', path, { as: bob, body: { name: `Renamed ${run}` } })).status).toBe(200);
+    });
+  });
+
+  describe('client access', () => {
+    let shared: string;
+    let hidden: string;
+    let client: Session;
+
+    const newProject = async (name: string) => {
+      const { body } = await call('POST', '/projects', { as: bob, body: { name: `${name} ${run}` } });
+      await call('POST', `/projects/${body.id}/tasks`, { as: bob, body: { title: `${name} task` } });
+      return body.id as string;
+    };
+    const share = (projectIds: string[], as = bob) =>
+      call('PATCH', `/organizations/members/${client.user.id}`, { as, body: { role: 'CLIENT', projectIds } });
+
+    beforeAll(async () => {
+      [shared, hidden] = [await newProject('Shared'), await newProject('Hidden')];
+      const email = `frank-${run}@example.com`;
+      const invitation = await call('POST', '/organizations/invitations', {
+        as: bob,
+        body: { email, role: 'CLIENT', projectIds: [shared] },
+      });
+      expect(invitation.status).toBe(201);
+      const token = /token=([0-9a-f]{48})/.exec(mails[mails.length - 1])![1];
+
+      const preview = () => call('POST', '/organizations/invitations/preview', { body: { token } });
+      expect((await preview()).body).toMatchObject({ email, role: 'CLIENT', hasAccount: false });
+      const accept = { token, name: 'Frank', password: 'correct-horse' };
+      client = toSession(await call('POST', '/organizations/invitations/accept', { body: accept }));
+      expect((await preview()).status).toBe(400);
+    });
+
+    it('shows a client only the shared projects', async () => {
+      const list = await call('GET', '/projects', { as: client });
+      expect(list.body.data.map(({ id }: { id: string }) => id)).toEqual([shared]);
+      expect(list.body.meta.total).toBe(1);
+      expect((await call('GET', `/projects/${shared}/tasks`, { as: client })).body).toHaveLength(1);
+      expect((await call('GET', `/projects/${hidden}`, { as: client })).status).toBe(404);
+      expect((await call('GET', `/projects/${hidden}/tasks`, { as: client })).body).toEqual([]);
+    });
+
+    it('lets only the studio change the access, and only to its own projects', async () => {
+      expect((await share([shared, hidden], client)).status).toBe(403);
+      expect((await share([], alice)).status).toBe(404);
+      expect((await share([projectId])).status).toBe(404);
+      expect((await call('GET', '/organizations/members', { as: client })).status).toBe(403);
+
+      const members = await call('GET', '/organizations/members', { as: bob });
+      const frank = members.body.find(({ id }: { id: string }) => id === client.user.id);
+      expect(frank).toMatchObject({ role: 'CLIENT', projectIds: [shared] });
+      expect(JSON.stringify(members.body)).not.toContain('passwordHash');
+    });
+
+    it('closes the live board when the access is taken away', async () => {
+      const socket = io(`${new URL(base).origin}/kanban`, {
+        transports: ['websocket'],
+        reconnection: false,
+        forceNew: true,
+        extraHeaders: { cookie: client.cookie },
+      });
+      const next = (event: string) => new Promise((resolve) => socket.once(event, resolve));
+      await next('connect');
+
+      const refused = next('exception');
+      socket.emit('join_project', { projectId: hidden });
+      await refused;
+      const joined = next('presence:users');
+      socket.emit('join_project', { projectId: shared });
+      await joined;
+
+      const closed = next('disconnect');
+      expect((await share([hidden])).status).toBe(204);
+      await closed;
+      expect((await call('GET', `/projects/${shared}`, { as: client })).status).toBe(404);
+      expect((await call('GET', `/projects/${hidden}`, { as: client })).status).toBe(200);
+    }, 15_000);
+  });
+
+  describe('member controls', () => {
+    let owner: Session;
+    let admin: Session;
+    let member: Session;
+    let path: string;
+
+    const setRole = (as: Session, target: Session, role: string) =>
+      call('PATCH', `/organizations/members/${target.user.id}`, { as, body: { role } });
+    const remove = (as: Session, target: Session) =>
+      call('DELETE', `/organizations/members/${target.user.id}`, { as });
+    const invite = async (email: string, role: string) => {
+      const { status } = await call('POST', '/organizations/invitations', { as: owner, body: { email, role } });
+      expect(status).toBe(201);
+      return /token=([0-9a-f]{48})/.exec(mails[mails.length - 1])![1];
+    };
+    const accept = async (name: string, token: string) =>
+      toSession(await call('POST', '/organizations/invitations/accept', { body: { token, name, password: 'correct-horse' } }));
+
+    beforeAll(async () => {
+      owner = await register('olga');
+      admin = await accept('Adam', await invite(`adam-${run}@example.com`, 'ADMIN'));
+      member = await accept('Mia', await invite(`mia-${run}@example.com`, 'MEMBER'));
+      const project = await call('POST', '/projects', { as: owner, body: { name: `Controls ${run}` } });
+      path = `/projects/${project.body.id}`;
+    });
+
+    it('protects owners, yourself and other organizations', async () => {
+      expect((await setRole(member, admin, 'CLIENT')).status).toBe(403);
+      expect((await setRole(admin, member, 'OWNER')).status).toBe(403);
+      expect((await setRole(admin, owner, 'MEMBER')).status).toBe(403);
+      expect((await remove(admin, owner)).status).toBe(403);
+      expect((await setRole(owner, owner, 'MEMBER')).status).toBe(400);
+      expect((await remove(owner, owner)).status).toBe(400);
+      expect((await setRole(alice, member, 'CLIENT')).status).toBe(404);
+      expect((await remove(alice, member)).status).toBe(404);
+    });
+
+    it('applies a new role to a session that is already open', async () => {
+      expect((await call('GET', path, { as: member })).status).toBe(200);
+      expect((await setRole(admin, member, 'CLIENT')).status).toBe(204);
+      expect((await call('GET', path, { as: member })).status).toBe(404);
+      expect((await call('POST', '/projects', { as: member, body: { name: `No ${run}` } })).status).toBe(403);
+      expect((await setRole(admin, member, 'MEMBER')).status).toBe(204);
+      expect((await call('GET', path, { as: member })).status).toBe(200);
+    });
+
+    it('keeps one owner when two owners demote each other', async () => {
+      expect((await setRole(owner, admin, 'OWNER')).status).toBe(204);
+      const results = await Promise.all([setRole(owner, admin, 'ADMIN'), setRole(admin, owner, 'ADMIN')]);
+      expect(results.map(({ status }) => status).sort()).toEqual([204, 403]);
+      // Back to the start for the next test.
+      if (results[1].status === 204) {
+        expect((await setRole(admin, owner, 'OWNER')).status).toBe(204);
+        expect((await setRole(owner, admin, 'ADMIN')).status).toBe(204);
+      }
+    });
+
+    it('locks a removed member out at once, also with an older invitation', async () => {
+      const email = `nina-${run}@example.com`;
+      const [first, second] = [await invite(email, 'MEMBER'), await invite(email, 'ADMIN')];
+      const nina = await accept('Nina', first);
+
+      expect((await remove(admin, nina)).status).toBe(204);
+      expect((await call('GET', '/projects', { as: nina })).status).toBe(403);
+      expect((await call('POST', '/organizations/invitations/join', { as: nina, body: { token: second } })).status).toBe(400);
+
+      const fresh = await invite(email, 'MEMBER');
+      const back = await call('POST', '/organizations/invitations/join', { as: nina, body: { token: fresh } });
+      expect(back.status).toBe(200);
+      expect((await call('GET', path, { as: nina })).status).toBe(200);
     });
   });
 
@@ -293,12 +448,12 @@ describe('API', () => {
 
     it('blocks password guessing', async () => {
       const statuses: number[] = [];
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i <= AUTH_LIMIT; i++) {
         const { status } = await call('POST', '/auth/login', { body: { email: alice.user.email, password: `wrong-${i}` } });
         statuses.push(status);
       }
       expect(statuses).toContain(401);
-      expect(statuses[5]).toBe(429);
+      expect(statuses[AUTH_LIMIT]).toBe(429);
     });
   });
 });
