@@ -38,8 +38,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${beVietnamPro.variable} ${ibmPlexMono.variable}`}>
-      <body className={`${beVietnamPro.className} bg-[#090909] text-[#F5F5F3] antialiased min-h-screen`}>
+    // next-themes sets the class before React starts, so it differs from the server on purpose.
+    <html lang="en" suppressHydrationWarning className={`${beVietnamPro.variable} ${ibmPlexMono.variable}`}>
+      <body className={`${beVietnamPro.className} antialiased min-h-screen`}>
         <Providers>{children}</Providers>
       </body>
     </html>
