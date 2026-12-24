@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { visibleProjects } from '../../core/prisma/visible-projects';
 import { TaskDependencyService } from './task-dependency.service';
 import { TasksGateway } from './tasks.gateway';
 import { CreateTaskDto, UpdateTaskDto, MoveTaskDto } from './dto';
-import { TaskStatus, TaskPriority, TaskDto } from '@threebugs/types';
+import { TaskStatus, TaskPriority, TaskDto, TenantContext } from '@threebugs/types';
 
 @Injectable()
 export class TasksService {
@@ -18,9 +19,9 @@ export class TasksService {
   /**
    * Retrieves all tasks for a project ordered by column position
    */
-  async getTasksByProject(projectId: string, orgId: string): Promise<TaskDto[]> {
+  async getTasksByProject(projectId: string, tenant: TenantContext): Promise<TaskDto[]> {
     const tasks = await this.prisma.task.findMany({
-      where: { projectId, organizationId: orgId },
+      where: { projectId, project: visibleProjects(tenant) },
       orderBy: { position: 'asc' },
       include: {
         dependencies: {
