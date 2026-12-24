@@ -5,20 +5,25 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { TaskStatus } from '@threebugs/types';
 import { Button, cn, ErrorMessage } from '@threebugs/ui';
 import { useKanbanSocket } from '../hooks/use-kanban-socket';
-import { useMoveTask, useTasks } from '../hooks/use-tasks';
+import { useMoveTask, useRescheduleTask, useTasks } from '../hooks/use-tasks';
 import { KanbanBoard } from './kanban-board';
 import { LabelChip } from './label-chip';
 import { LabelsDialog } from './labels-dialog';
+import { RecurringDialog } from './recurring-dialog';
 import { TaskDialog } from './task-dialog';
+import { Timeline } from './timeline';
 
 export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const { data: tasks, error, isPending, refetch } = useTasks(projectId);
   const { isLive, onlineUsers } = useKanbanSocket(projectId);
   const move = useMoveTask(projectId);
+  const reschedule = useRescheduleTask(projectId);
   const pathname = usePathname();
   // In the address, so that a notification can link to a task.
   const taskId = useSearchParams().get('task');
   const [newStatus, setNewStatus] = useState<TaskStatus | null>(null);
+  const [view, setView] = useState<'Board' | 'Timeline'>('Board');
+  const [isRecurringOpen, setIsRecurringOpen] = useState(false);
   const [isManagingLabels, setIsManagingLabels] = useState(false);
   const [filter, setFilter] = useState<string[]>([]);
 
@@ -41,6 +46,7 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
   }
 
   const openTask = tasks.find(({ id }) => id === taskId);
+  const open = ({ id }: { id: string }) => window.history.pushState(null, '', `?task=${id}`);
   const toggleFilter = (id: string) =>
     setFilter((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
 
@@ -49,6 +55,27 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
       <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-text-muted">
         <span className={`h-2 w-2 rounded-full ${isLive ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
         {isLive ? `Live: ${onlineUsers.map((user) => user.name).join(', ')}` : 'Live updates are off, connecting…'}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="View" className="flex gap-1">
+          {(['Board', 'Timeline'] as const).map((name) => (
+            <Button
+              key={name}
+              type="button"
+              size="sm"
+              variant={name === view ? 'secondary' : 'ghost'}
+              aria-pressed={name === view}
+              onClick={() => setView(name)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+        {canEdit && (
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={() => setIsRecurringOpen(true)}>
+            Recurring tasks
+          </Button>
+        )}
       </div>
       {(labels.length > 0 || canEdit) && (
         <div role="group" aria-label="Filter by label" className="flex flex-wrap items-center gap-2">
@@ -78,17 +105,24 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
           This task was deleted, or you cannot see it any more.
         </p>
       )}
-      <ErrorMessage error={move.error} />
+      <ErrorMessage error={move.error ?? reschedule.error} />
       <ErrorMessage error={error} onRetry={() => refetch()} />
-      <KanbanBoard
-        initialTasks={visibleTasks}
-        canEdit={canEdit}
-        onMoveTask={(id, targetStatus, targetPosition) =>
-          move.mutateAsync({ id, targetStatus, targetPosition })
-        }
-        onTaskClick={(task) => window.history.pushState(null, '', `?task=${task.id}`)}
-        onCreateTaskClick={setNewStatus}
-      />
+      {view === 'Board' ? (
+        <KanbanBoard
+          initialTasks={visibleTasks}
+          canEdit={canEdit}
+          onMoveTask={(id, targetStatus, targetPosition) => move.mutateAsync({ id, targetStatus, targetPosition })}
+          onTaskClick={open}
+          onCreateTaskClick={setNewStatus}
+        />
+      ) : (
+        <Timeline
+          tasks={visibleTasks}
+          canEdit={canEdit}
+          onOpen={open}
+          onChange={(id, dates) => reschedule.mutateAsync({ id, ...dates })}
+        />
+      )}
       {openTask && (
         <TaskDialog
           key={openTask.id}
@@ -102,6 +136,7 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
       {newStatus && (
         <TaskDialog projectId={projectId} status={newStatus} readOnly={false} onClose={() => setNewStatus(null)} />
       )}
+      {isRecurringOpen && <RecurringDialog projectId={projectId} onClose={() => setIsRecurringOpen(false)} />}
       {isManagingLabels && <LabelsDialog projectId={projectId} onClose={() => setIsManagingLabels(false)} />}
     </section>
   );
