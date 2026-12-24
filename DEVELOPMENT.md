@@ -60,11 +60,19 @@ Launch PostgreSQL, Redis, and Mailpit via Docker Compose:
 docker compose -f infrastructure/docker/docker-compose.yml up -d
 ```
 
-#### Step 3: Run Database Migrations
-Generate Prisma client and apply the migrations:
+#### Step 3: Set the Environment and Run Database Migrations
+Copy `.env.example` to `.env.local` and fill in `JWT_SECRET`. The API refuses to start without it.
+
+Prisma does not read `.env.local`, so export `DATABASE_URL` and `DIRECT_URL` in your shell (or put them in `packages/database/.env`), then generate the Prisma client and apply the migrations:
 ```bash
 pnpm --filter @threebugs/database build
 pnpm --filter @threebugs/database dev:migrate
+```
+
+If your database was created before migrations existed (with `prisma db push`), mark the first migration as done once, then apply the rest:
+```bash
+pnpm --filter @threebugs/database exec prisma migrate resolve --applied 0_init
+pnpm --filter @threebugs/database deploy:migrate
 ```
 
 #### Step 4: Run the Development Servers
@@ -76,6 +84,13 @@ pnpm run dev
 - **Web Frontend**: `http://localhost:3000`
 - **API Server / OpenAPI**: `http://localhost:4000/api/docs`
 - **Mailpit Web UI**: `http://localhost:8025`
+
+### End-to-End Test
+Starts the built API on a real Postgres and proves that two organizations cannot reach each other. It leaves test users behind, so give it a throwaway database that has the migrations applied:
+```bash
+pnpm --filter @threebugs/api build
+E2E_DATABASE_URL=postgresql://... pnpm --filter @threebugs/api test:e2e
+```
 
 ---
 
