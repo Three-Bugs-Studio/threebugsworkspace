@@ -141,6 +141,7 @@ export class WorkspaceController {
   }
 
   @Get('domains')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'List bound custom domains' })
   async listDomains(@Tenant() tenant: TenantContext) {
     return this.customDomainService.listDomains(tenant.organizationId);
