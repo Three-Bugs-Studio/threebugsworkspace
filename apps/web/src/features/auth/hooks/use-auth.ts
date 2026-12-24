@@ -31,9 +31,9 @@ export function useStartSession() {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  return ({ user }: Awaited<ReturnType<typeof api.auth.login>>) => {
+  return () => {
+    // Nothing of the last user may stay. The app frame loads the new profile.
     queryClient.removeQueries();
-    queryClient.setQueryData(['me'], user);
     router.push('/dashboard');
   };
 }
