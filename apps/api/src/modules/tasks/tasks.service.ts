@@ -1,19 +1,33 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@threebugs/database';
 import { PrismaService } from '../../core/prisma/prisma.service';
-import { visibleProjects } from '../../core/prisma/visible-projects';
+import { visibleTasks } from '../../core/prisma/visible-projects';
+import { NotificationsService } from '../notifications/notifications.service';
 import { TaskDependencyService } from './task-dependency.service';
 import { TasksGateway } from './tasks.gateway';
 import { CreateTaskDto, UpdateTaskDto, MoveTaskDto } from './dto';
-import { TaskStatus, TaskPriority, TaskDto, TenantContext } from '@threebugs/types';
+import { LABEL_FIELDS } from './labels.service';
+import { recordTaskChanges } from './task-activity';
+import { NotificationType, TaskStatus, TaskPriority, TaskDto, TenantContext, UserRole } from '@threebugs/types';
+
+/** A client must not learn about an internal task through the tasks that depend on it. */
+const taskInclude = (clientId?: string) => ({
+  dependencies: {
+    where: clientId ? { dependsOnTask: { isInternal: false } } : {},
+    include: { dependsOnTask: true },
+  },
+  dependents: { where: clientId ? { task: { isInternal: false } } : {} },
+  assignee: { select: { id: true, name: true } },
+  labels: { select: LABEL_FIELDS, orderBy: { name: 'asc' as const } },
+});
 
 @Injectable()
 export class TasksService {
-  private readonly logger = new Logger(TasksService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly dependencyService: TaskDependencyService,
     private readonly tasksGateway: TasksGateway,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -21,16 +35,9 @@ export class TasksService {
    */
   async getTasksByProject(projectId: string, tenant: TenantContext): Promise<TaskDto[]> {
     const tasks = await this.prisma.task.findMany({
-      where: { projectId, project: visibleProjects(tenant) },
+      where: { projectId, ...visibleTasks(tenant) },
       orderBy: { position: 'asc' },
-      include: {
-        dependencies: {
-          include: {
-            dependsOnTask: true,
-          },
-        },
-        dependents: true,
-      },
+      include: taskInclude(tenant.clientId),
     });
 
     return tasks as unknown as TaskDto[];
@@ -46,6 +53,9 @@ export class TasksService {
     }
     const dependsOnTaskIds = [...new Set(dto.dependsOnTaskIds)];
     await this.assertTasksInProject(dependsOnTaskIds, projectId);
+
+    await this.assertAssignable(dto.assigneeId, orgId);
+    await this.assertOwnLabels(dto.labelIds, orgId);
 
     const status = dto.status || TaskStatus.TODO;
     const priority = dto.priority || TaskPriority.MEDIUM;
@@ -71,6 +81,9 @@ export class TasksService {
         projectId,
         assigneeId: dto.assigneeId || null,
         creatorId,
+        isInternal: dto.isInternal,
+        labels: { connect: dto.labelIds?.map((id) => ({ id })) },
+        activities: { create: { actorId: creatorId, field: 'created' } },
         dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
       },
     });
@@ -83,7 +96,8 @@ export class TasksService {
     }
 
     const fullTask = await this.getTaskById(task.id, orgId);
-    this.tasksGateway.emitTaskCreated(projectId, fullTask);
+    this.tasksGateway.emitTasksChanged(projectId);
+    await this.notifyAssignee(fullTask, creatorId);
     return fullTask;
   }
 
@@ -91,35 +105,7 @@ export class TasksService {
    * Moves task to a new status/position on Kanban board with dependency check
    */
   async moveTask(taskId: string, orgId: string, userId: string, dto: MoveTaskDto) {
-    const existing = await this.prisma.task.findUnique({
-      where: { id: taskId },
-    });
-
-    if (!existing || existing.organizationId !== orgId) {
-      throw new NotFoundException('Task not found');
-    }
-
-    // Verify dependencies before marking DONE
-    if (dto.targetStatus === TaskStatus.DONE && existing.status !== TaskStatus.DONE) {
-      await this.dependencyService.assertDependenciesCompleted(taskId, dto.targetStatus);
-    }
-
-    const updated = await this.prisma.task.update({
-      where: { id: taskId },
-      data: {
-        status: dto.targetStatus,
-        position: dto.targetPosition,
-      },
-    });
-
-    this.tasksGateway.emitTaskMoved(existing.projectId, {
-      taskId: updated.id,
-      status: updated.status as TaskStatus,
-      position: updated.position,
-      updatedBy: userId,
-    });
-
-    return updated;
+    return this.changeTask(taskId, orgId, userId, { status: dto.targetStatus, position: dto.targetPosition });
   }
 
   /**
@@ -139,7 +125,7 @@ export class TasksService {
     });
 
     const updatedTask = await this.getTaskById(taskId, orgId);
-    this.tasksGateway.emitTaskUpdated(task.projectId, updatedTask);
+    this.tasksGateway.emitTasksChanged(task.projectId);
     return updatedTask;
   }
 
@@ -159,38 +145,45 @@ export class TasksService {
     });
 
     const updatedTask = await this.getTaskById(taskId, orgId);
-    this.tasksGateway.emitTaskUpdated(task.projectId, updatedTask);
+    this.tasksGateway.emitTasksChanged(task.projectId);
     return updatedTask;
   }
 
   /**
    * Updates task details
    */
-  async updateTask(taskId: string, orgId: string, dto: UpdateTaskDto) {
-    const existing = await this.prisma.task.findUnique({ where: { id: taskId } });
-    if (!existing || existing.organizationId !== orgId) {
-      throw new NotFoundException('Task not found');
+  async updateTask(taskId: string, orgId: string, userId: string, { labelIds, dueDate, ...fields }: UpdateTaskDto) {
+    await this.assertAssignable(fields.assigneeId, orgId);
+    await this.assertOwnLabels(labelIds, orgId);
+    return this.changeTask(taskId, orgId, userId, {
+      ...fields,
+      dueDate: dueDate && new Date(dueDate),
+      labels: labelIds && { set: labelIds.map((id) => ({ id })) },
+    });
+  }
+
+  private async changeTask(
+    taskId: string,
+    orgId: string,
+    userId: string,
+    data: Prisma.TaskUncheckedUpdateInput,
+  ): Promise<TaskDto> {
+    const existing = await this.getTaskById(taskId, orgId);
+    if (data.status === TaskStatus.DONE && existing.status !== TaskStatus.DONE) {
+      await this.dependencyService.assertDependenciesCompleted(taskId, TaskStatus.DONE);
     }
 
-    if (dto.status && dto.status === TaskStatus.DONE && existing.status !== TaskStatus.DONE) {
-      await this.dependencyService.assertDependenciesCompleted(taskId, dto.status);
-    }
-
-    await this.prisma.task.update({
-      where: { id: taskId },
-      data: {
-        title: dto.title,
-        description: dto.description,
-        status: dto.status,
-        priority: dto.priority,
-        assigneeId: dto.assigneeId,
-        dueDate: dto.dueDate !== undefined ? (dto.dueDate ? new Date(dto.dueDate) : null) : undefined,
-      },
+    const task = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.task.update({ where: { id: taskId }, data, include: taskInclude() });
+      await recordTaskChanges(tx, existing, updated as unknown as TaskDto, userId);
+      return updated as unknown as TaskDto;
     });
 
-    const fullTask = await this.getTaskById(taskId, orgId);
-    this.tasksGateway.emitTaskUpdated(existing.projectId, fullTask);
-    return fullTask;
+    this.tasksGateway.emitTasksChanged(task.projectId);
+    if (task.assigneeId !== existing.assigneeId) {
+      await this.notifyAssignee(task, userId);
+    }
+    return task;
   }
 
   /**
@@ -203,7 +196,7 @@ export class TasksService {
     }
 
     await this.prisma.task.delete({ where: { id: taskId } });
-    this.tasksGateway.emitTaskDeleted(existing.projectId, taskId);
+    this.tasksGateway.emitTasksChanged(existing.projectId);
     return { message: 'Task deleted successfully' };
   }
 
@@ -215,15 +208,35 @@ export class TasksService {
     }
   }
 
+  /** Clients cannot change tasks, so nobody should wait for one to finish a task. */
+  private async assertAssignable(userId: string | null | undefined, organizationId: string) {
+    if (!userId) return;
+    const found = await this.prisma.user.count({
+      where: { id: userId, organizationId, role: { not: UserRole.CLIENT } },
+    });
+    if (found === 0) {
+      throw new BadRequestException('Tasks can only be assigned to people on the team');
+    }
+  }
+
+  private async assertOwnLabels(labelIds: string[] | undefined, organizationId: string) {
+    if (!labelIds?.length) return;
+    const found = await this.prisma.label.count({ where: { id: { in: labelIds }, organizationId } });
+    if (found !== labelIds.length) {
+      throw new NotFoundException('Label not found');
+    }
+  }
+
+  private async notifyAssignee({ id, assigneeId }: TaskDto, actorId: string) {
+    if (assigneeId) {
+      await this.notifications.notify(NotificationType.ASSIGNED, [assigneeId], { taskId: id, actorId });
+    }
+  }
+
   private async getTaskById(taskId: string, orgId: string): Promise<TaskDto> {
     const task = await this.prisma.task.findUnique({
       where: { id: taskId },
-      include: {
-        dependencies: {
-          include: { dependsOnTask: true },
-        },
-        dependents: true,
-      },
+      include: taskInclude(),
     });
     if (!task || task.organizationId !== orgId) {
       throw new NotFoundException('Task not found');
