@@ -5,20 +5,19 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy, GoogleStrategy, GithubStrategy } from './strategies';
 import { JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './guards';
-import { PrismaService } from '../../core/prisma/prisma.service';
+import { env } from '../../core/env';
 
 @Module({
   imports: [
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.register({
-      secret: process.env.JWT_SECRET || 'super-secret-key-change-in-production',
+      secret: env.JWT_SECRET,
       signOptions: { expiresIn: '15m' },
     }),
   ],
   controllers: [AuthController],
   providers: [
     AuthService,
-    PrismaService,
     JwtStrategy,
     GoogleStrategy,
     GithubStrategy,
