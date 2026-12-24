@@ -1,8 +1,35 @@
-import { CreateProjectInput, PaginatedResponse, ProjectDto, UpdateProjectInput } from '@threebugs/types';
+import type {
+  AuthUserResponse,
+  CreateInvitationInput,
+  CreateProjectInput,
+  CreateTaskInput,
+  InvitationPreviewDto,
+  MoveTaskInput,
+  OrganizationInvitationDto,
+  OrganizationMemberDto,
+  PaginatedResponse,
+  ProjectDto,
+  TaskDto,
+  UpdateProjectInput,
+  UpdateTaskInput,
+  UpdateMemberInput,
+} from '@threebugs/types';
+
+export class ApiError extends Error {
+  /** HTTP status, or 0 when the server could not be reached. */
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
 
 export class ThreeBugsClient {
   private readonly baseUrl: string;
   private token?: string;
+  private refreshing?: Promise<unknown>;
 
   constructor(config: { baseUrl: string; token?: string }) {
     this.baseUrl = config.baseUrl.replace(/\/$/, '');
@@ -13,28 +40,78 @@ export class ThreeBugsClient {
     this.token = token;
   }
 
-  private async fetcher<T>(path: string, options: RequestInit = {}): Promise<T> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...(options.headers as Record<string, string>),
-    };
-
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+  private async send(path: string, method: string, body?: unknown): Promise<Response> {
+    try {
+      return await fetch(`${this.baseUrl}/api/v1${path}`, {
+        method,
+        // The session lives in HttpOnly cookies, which browsers leave out of cross-origin calls by default.
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(this.token && { Authorization: `Bearer ${this.token}` }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
     }
+  }
 
-    const response = await fetch(`${this.baseUrl}/api/v1${path}`, {
-      ...options,
-      headers,
-    });
+  private async request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+    let response = await this.send(path, method, body);
+
+    if (response.status === 401 && path !== '/auth/login') {
+      // A refresh token works once, so requests that fail together share one refresh.
+      // shortcut: two tabs refreshing in the same instant can log one out, use navigator.locks if that happens.
+      this.refreshing ??= this.send('/auth/refresh', 'POST', {}).finally(() => {
+        this.refreshing = undefined;
+      });
+      await this.refreshing;
+      response = await this.send(path, method, body);
+    }
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ message: 'HTTP Request Failed' }));
-      throw new Error(errorData.message || `Error ${response.status}`);
+      const { message } = await response.json().catch(() => ({ message: undefined }));
+      throw new ApiError(
+        [message].flat().filter(Boolean).join('. ') || `Something went wrong (error ${response.status})`,
+        response.status,
+      );
     }
 
-    return response.json();
+    return response.status === 204 ? (undefined as T) : response.json();
   }
+
+  public auth = {
+    register: (data: { name: string; email: string; password: string }) =>
+      this.request<{ user: AuthUserResponse }>('/auth/register', 'POST', data),
+    login: (data: { email: string; password: string }) =>
+      this.request<{ user: AuthUserResponse }>('/auth/login', 'POST', data),
+    logout: () => this.request<{ message: string }>('/auth/logout', 'POST'),
+    me: () => this.request<AuthUserResponse>('/auth/me'),
+  };
+
+  public members = {
+    list: () => this.request<OrganizationMemberDto[]>('/organizations/members'),
+    update: (id: string, data: UpdateMemberInput) =>
+      this.request<void>(`/organizations/members/${id}`, 'PATCH', data),
+    remove: (id: string) => this.request<void>(`/organizations/members/${id}`, 'DELETE'),
+  };
+
+  public invitations = {
+    list: () => this.request<OrganizationInvitationDto[]>('/organizations/invitations'),
+    create: (data: CreateInvitationInput) =>
+      this.request<OrganizationInvitationDto>('/organizations/invitations', 'POST', data),
+    revoke: (id: string) =>
+      this.request<OrganizationInvitationDto>(`/organizations/invitations/${id}`, 'DELETE'),
+    preview: (token: string) =>
+      this.request<InvitationPreviewDto>('/organizations/invitations/preview', 'POST', { token }),
+    /** Creates the account of the invited person. */
+    accept: (data: { token: string; name: string; password: string }) =>
+      this.request<{ user: AuthUserResponse }>('/organizations/invitations/accept', 'POST', data),
+    /** For a logged-in person who already has an account. */
+    join: (token: string) =>
+      this.request<{ user: AuthUserResponse }>('/organizations/invitations/join', 'POST', { token }),
+  };
 
   public projects = {
     list: (params?: { page?: number; limit?: number; search?: string }) => {
@@ -42,19 +119,24 @@ export class ThreeBugsClient {
       if (params?.page) query.append('page', params.page.toString());
       if (params?.limit) query.append('limit', params.limit.toString());
       if (params?.search) query.append('search', params.search);
-      return this.fetcher<PaginatedResponse<ProjectDto>>(`/projects?${query.toString()}`);
+      return this.request<PaginatedResponse<ProjectDto>>(`/projects?${query.toString()}`);
     },
-    getById: (id: string) => this.fetcher<ProjectDto>(`/projects/${id}`),
-    create: (data: CreateProjectInput) =>
-      this.fetcher<ProjectDto>('/projects', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
+    getById: (id: string) => this.request<ProjectDto>(`/projects/${id}`),
+    create: (data: CreateProjectInput) => this.request<ProjectDto>('/projects', 'POST', data),
     update: (id: string, data: UpdateProjectInput) =>
-      this.fetcher<ProjectDto>(`/projects/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(data),
-      }),
-    delete: (id: string) => this.fetcher<{ success: boolean }>(`/projects/${id}`, { method: 'DELETE' }),
+      this.request<ProjectDto>(`/projects/${id}`, 'PATCH', data),
+    delete: (id: string) => this.request<void>(`/projects/${id}`, 'DELETE'),
+  };
+
+  public tasks = {
+    list: (projectId: string) => this.request<TaskDto[]>(`/projects/${projectId}/tasks`),
+    create: (projectId: string, data: CreateTaskInput) =>
+      this.request<TaskDto>(`/projects/${projectId}/tasks`, 'POST', data),
+    update: (projectId: string, id: string, data: UpdateTaskInput) =>
+      this.request<TaskDto>(`/projects/${projectId}/tasks/${id}`, 'PATCH', data),
+    move: (projectId: string, id: string, data: MoveTaskInput) =>
+      this.request<TaskDto>(`/projects/${projectId}/tasks/${id}/move`, 'POST', data),
+    delete: (projectId: string, id: string) =>
+      this.request<{ message: string }>(`/projects/${projectId}/tasks/${id}`, 'DELETE'),
   };
 }
