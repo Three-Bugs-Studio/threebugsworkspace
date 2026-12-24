@@ -1,10 +1,10 @@
-import { Injectable, Inject, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, Inject, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { IProjectRepository, PROJECT_REPOSITORY_TOKEN } from '../infrastructure/project.repository.interface';
 import { ProjectEntity } from '../domain/project.entity';
 import { ProjectCreatedEvent } from '../domain/events/project-created.event';
 import { CreateProjectDto, UpdateProjectDto } from './dtos';
 import { EventBusService } from '../../../core/event-bus/event-bus.service';
-import { ProjectStatus, PaginatedResponse } from '@threebugs/types';
+import { ProjectStatus, PaginatedResponse, TenantContext } from '@threebugs/types';
 import { slugify } from '@threebugs/utils';
 import { randomUUID } from 'crypto';
 
@@ -16,7 +16,11 @@ export class ProjectsService {
     private readonly eventBus: EventBusService,
   ) {}
 
-  async createProject(dto: CreateProjectDto): Promise<ProjectEntity> {
+  async createProject(tenant: TenantContext, dto: CreateProjectDto): Promise<ProjectEntity> {
+    if (!tenant.workspaceId) {
+      throw new ForbiddenException('You are not a member of a workspace');
+    }
+
     const slug = slugify(dto.name);
     const existing = await this.projectRepository.findBySlug(slug);
     if (existing) {
@@ -29,8 +33,8 @@ export class ProjectsService {
       slug,
       dto.description || null,
       ProjectStatus.ACTIVE,
-      dto.organizationId,
-      dto.workspaceId,
+      tenant.organizationId,
+      tenant.workspaceId,
       new Date(),
       new Date(),
     );
@@ -45,18 +49,23 @@ export class ProjectsService {
     return saved;
   }
 
-  async getProjectById(id: string): Promise<ProjectEntity> {
-    const project = await this.projectRepository.findById(id);
+  async getProjectById(id: string, organizationId: string): Promise<ProjectEntity> {
+    const project = await this.projectRepository.findById(id, organizationId);
     if (!project) {
       throw new NotFoundException(`Project with ID '${id}' not found`);
     }
     return project;
   }
 
-  async listProjects(params: { page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<ProjectEntity>> {
+  async listProjects(params: { organizationId: string; page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<ProjectEntity>> {
     const page = params.page || 1;
     const limit = params.limit || 20;
-    const { projects, total } = await this.projectRepository.findAll({ page, limit, search: params.search });
+    const { projects, total } = await this.projectRepository.findAll({
+      organizationId: params.organizationId,
+      page,
+      limit,
+      search: params.search,
+    });
 
     const totalPages = Math.ceil(total / limit);
 
@@ -73,8 +82,8 @@ export class ProjectsService {
     };
   }
 
-  async updateProject(id: string, dto: UpdateProjectDto): Promise<ProjectEntity> {
-    const project = await this.getProjectById(id);
+  async updateProject(id: string, organizationId: string, dto: UpdateProjectDto): Promise<ProjectEntity> {
+    const project = await this.getProjectById(id, organizationId);
 
     if (dto.name) {
       const newSlug = slugify(dto.name);
@@ -95,8 +104,8 @@ export class ProjectsService {
     return this.projectRepository.save(project);
   }
 
-  async deleteProject(id: string): Promise<boolean> {
-    await this.getProjectById(id);
+  async deleteProject(id: string, organizationId: string): Promise<boolean> {
+    await this.getProjectById(id, organizationId);
     return this.projectRepository.delete(id);
   }
 }
