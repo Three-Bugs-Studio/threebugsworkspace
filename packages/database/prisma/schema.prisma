@@ -100,6 +100,7 @@ model User {
   organizationId  String?
   workspaceId     String?
   refreshTokens   RefreshToken[]
+  clientProjects  ProjectClient[]
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -133,12 +134,25 @@ model Project {
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   tasks          Task[]
+  clients        ProjectClient[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
   @@index([organizationId, createdAt])
   @@index([workspaceId])
   @@map("tb_projects")
+}
+
+/// The projects a user with the CLIENT role may see. Other roles see every project of their organization.
+model ProjectClient {
+  projectId String
+  userId    String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+  @@map("tb_project_clients")
 }
 
 model OrganizationInvitation {
@@ -149,6 +163,8 @@ model OrganizationInvitation {
   role           UserRole         @default(MEMBER)
   token          String           @unique
   invitedById    String
+  /// What a client gets to see after accepting.
+  projectIds     String[]         @default([])
   status         InvitationStatus @default(PENDING)
   expiresAt      DateTime
   createdAt      DateTime         @default(now())
