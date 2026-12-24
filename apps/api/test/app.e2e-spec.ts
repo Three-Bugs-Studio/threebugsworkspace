@@ -600,6 +600,152 @@ describe('API', () => {
     }, 20_000);
   });
 
+  describe('accounts and settings', () => {
+    let dana: Session;
+    const login = (email: string, password: string) => call('POST', '/auth/login', { body: { email, password } });
+    /** Some emails are sent after the answer. */
+    const mailTo = async (address: string, text: string) => {
+      for (let i = 0; i < 50; i++) {
+        const mail = [...mails].reverse().find((each) => each.includes(`To: ${address}`) && each.includes(text));
+        if (mail) return mail;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`No email to ${address} with "${text}"`);
+    };
+    const tokenIn = (mail: string) => /token=([0-9a-f]{48})/.exec(mail)![1];
+
+    beforeAll(async () => {
+      dana = await register('dana');
+    });
+
+    it('saves the profile and refuses wrong values', async () => {
+      const picture = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+      const saved = await call('PATCH', '/auth/me', {
+        as: dana,
+        body: { name: ' Dana D ', timezone: 'Asia/Ho_Chi_Minh', avatarUrl: picture },
+      });
+      expect(saved.body).toMatchObject({ name: 'Dana D', timezone: 'Asia/Ho_Chi_Minh', avatarUrl: picture, hasPassword: true });
+      expect(saved.body.organization).toEqual({ locale: 'en-US', currency: 'USD', timezone: null, weekStartsOn: 1 });
+      expect(JSON.stringify(saved.body)).not.toContain('passwordHash');
+
+      for (const body of [
+        { name: '  ' },
+        { name: null },
+        { timezone: 'Mars/Base' },
+        { avatarUrl: 'https://tracker.example/x.jpg' },
+        { avatarUrl: 'data:image/svg+xml;base64,AAAA' },
+        { mutedNotifications: null },
+        { emailNotifications: ['NOPE'] },
+        { role: 'OWNER' },
+        { email: 'other@example.com' },
+      ]) {
+        const { status } = await call('PATCH', '/auth/me', { as: dana, body });
+        expect({ body, status }).toEqual({ body, status: 400 });
+      }
+      expect((await call('PATCH', '/auth/me', { as: dana, body: { avatarUrl: null, timezone: null } })).body).toMatchObject({
+        avatarUrl: null,
+        timezone: null,
+      });
+    });
+
+    it('lets only owners and admins change the studio formats', async () => {
+      const saved = await call('PATCH', '/organizations/settings', { as: dana, body: { locale: 'vi-VN', currency: 'VND', weekStartsOn: 0 } });
+      expect(saved.body).toEqual({ locale: 'vi-VN', currency: 'VND', timezone: null, weekStartsOn: 0 });
+      expect((await call('GET', '/auth/me', { as: alice })).body.organization.locale).toBe('en-US');
+      for (const body of [{ locale: 'xx' }, { currency: 'ABC' }, { currency: null }, { weekStartsOn: 9 }, { slug: 'x' }]) {
+        expect((await call('PATCH', '/organizations/settings', { as: dana, body })).status).toBe(400);
+      }
+      const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+      await prisma.user.update({ where: { id: dana.user.id }, data: { role: 'MEMBER' } });
+      expect((await call('PATCH', '/organizations/settings', { as: dana, body: { currency: 'EUR' } })).status).toBe(403);
+      await prisma.user.update({ where: { id: dana.user.id }, data: { role: 'OWNER' } });
+      await prisma.$disconnect();
+    });
+
+    it('changes the email only after the link in the new mailbox was opened', async () => {
+      const oldEmail = dana.user.email;
+      const newEmail = `dana-new-${run}@example.com`;
+      const ask = (body: object) => call('POST', '/auth/me/email', { as: dana, body });
+      expect((await ask({ email: newEmail, password: 'wrong' })).status).toBe(400);
+      expect((await ask({ email: newEmail })).status).toBe(400);
+      expect((await ask({ email: alice.user.email, password: 'correct-horse' })).status).toBe(409);
+      expect((await ask({ email: newEmail, password: 'correct-horse' })).status).toBe(204);
+      expect((await login(newEmail, 'correct-horse')).status).toBe(401);
+
+      const token = tokenIn(await mailTo(newEmail, 'confirm-email'));
+      // A link of one kind must not work as the other.
+      expect((await call('POST', '/auth/reset-password', { body: { token, password: 'stolen-horse' } })).status).toBe(400);
+      expect((await call('POST', '/auth/confirm-email', { body: { token } })).body.user.email).toBe(newEmail);
+      expect((await call('POST', '/auth/confirm-email', { body: { token } })).status).toBe(400);
+      expect((await login(newEmail, 'correct-horse')).status).toBe(200);
+      await mailTo(oldEmail, 'was changed');
+      dana.user.email = newEmail;
+    });
+
+    it('resets a password once, ends all sessions, and does not reveal who has an account', async () => {
+      const { email } = dana.user;
+      const ask = (address: string) => call('POST', '/auth/forgot-password', { body: { email: address } });
+      const unknown = await ask(`nobody-${run}@example.com`);
+      const known = await ask(email.toUpperCase());
+      expect([unknown.status, unknown.body]).toEqual([known.status, known.body]);
+      const first = tokenIn(await mailTo(email, 'reset-password'));
+      const count = mails.length;
+      await ask(email);
+      while (mails.length === count) await new Promise((resolve) => setTimeout(resolve, 20));
+      const second = tokenIn(await mailTo(email, 'reset-password'));
+
+      const reset = (token: string, password = 'new-battery') => call('POST', '/auth/reset-password', { body: { token, password } });
+      expect((await reset(first)).status).toBe(400);
+      expect((await reset(second, 'short')).status).toBe(400);
+      // Tokens store whole seconds.
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const results = await Promise.all([reset(second), reset(second)]);
+      expect(results.map(({ status }) => status).sort()).toEqual([200, 400]);
+
+      expect((await call('GET', '/auth/me', { as: dana })).status).toBe(401);
+      expect((await call('POST', '/auth/refresh', { headers: { cookie: dana.cookie }, body: {} })).status).toBe(401);
+      expect((await login(email, 'correct-horse')).status).toBe(401);
+      dana = toSession(await login(email, 'new-battery'));
+      expect((await call('GET', '/auth/me', { as: dana })).status).toBe(200);
+    });
+
+    it('refuses a link that is too old', async () => {
+      await call('POST', '/auth/forgot-password', { body: { email: bob.user.email } });
+      const token = tokenIn(await mailTo(bob.user.email, 'reset-password'));
+      const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+      await prisma.accountToken.updateMany({ where: { userId: bob.user.id }, data: { expiresAt: new Date() } });
+      await prisma.$disconnect();
+      expect((await call('POST', '/auth/reset-password', { body: { token, password: 'new-battery' } })).status).toBe(400);
+    });
+
+    it('follows the notification choices of each person', async () => {
+      const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+      const { organizationId } = alice.user;
+      const picky = await prisma.user.create({ data: { email: `picky-${run}@example.com`, name: 'Picky', organizationId } });
+      const assign = async (choices: object, title: string) => {
+        await prisma.user.update({ where: { id: picky.id }, data: choices });
+        const { status } = await call('POST', `/projects/${projectId}/tasks`, { as: alice, body: { title, assigneeId: picky.id } });
+        expect(status).toBe(201);
+        return prisma.notification.count({ where: { userId: picky.id, task: { title } } });
+      };
+      expect(await assign({}, 'default choice')).toBe(1);
+      expect(await assign({ mutedNotifications: ['ASSIGNED'] }, 'muted choice')).toBe(0);
+      expect(await assign({ emailNotifications: ['ASSIGNED'] }, 'email choice')).toBe(0);
+      await prisma.$disconnect();
+      expect(await mailTo(picky.email, 'email choice')).toContain(`/projects/${projectId}?task=`);
+      expect(mails.some((mail) => /default choice|muted choice/.test(mail))).toBe(false);
+    });
+
+    it('keeps pictures and secrets out of the audit log', async () => {
+      const { body } = await call('GET', '/audit-logs', { as: dana });
+      const log = JSON.stringify(body);
+      for (const action of ['updateProfile', 'updateSettings', 'requestEmailChange', 'confirmEmail', 'resetPassword']) {
+        expect(log).toContain(`"${action}"`);
+      }
+      expect(log).not.toMatch(/base64|correct-horse|new-battery|[0-9a-f]{48}/);
+    });
+  });
+
   it('asks for a password before it shows the API docs in production', async () => {
     const probe = createServer();
     const port = await listen(probe);
