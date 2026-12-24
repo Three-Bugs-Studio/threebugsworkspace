@@ -8,17 +8,21 @@ export function slugify(text: string): string {
     .replace(/\-\-+/g, '-');
 }
 
-export function formatDate(date: Date | string): string {
-  const d = new Date(date);
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
+type DateInput = Date | string;
 
-export function formatDateTime(date: Date | string): string {
-  return new Date(date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+/** Without a time zone, the one of the device is used. */
+export function createFormats({ locale = 'en-US', currency = 'USD', timeZone }: { locale?: string; currency?: string; timeZone?: string }) {
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone });
+  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone });
+  // A due date is a day, not a moment, so it must not shift with the viewer's time zone.
+  const day = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  return {
+    date: (value: DateInput) => date.format(new Date(value)),
+    dateTime: (value: DateInput) => dateTime.format(new Date(value)),
+    day: (value: DateInput) => day.format(new Date(value)),
+    money: (value: number) => money.format(value),
+  };
 }
 
 export function truncateText(text: string, length = 100): string {
