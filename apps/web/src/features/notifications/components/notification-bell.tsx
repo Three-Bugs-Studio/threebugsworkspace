@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { NotificationDto, NotificationType } from '@threebugs/types';
@@ -12,6 +13,9 @@ const ACTIONS: Record<NotificationType, string> = {
   [NotificationType.ASSIGNED]: 'assigned you to',
   [NotificationType.COMMENTED]: 'commented on',
   [NotificationType.MENTIONED]: 'mentioned you in',
+  [NotificationType.TICKET_OPENED]: 'opened the ticket',
+  [NotificationType.TICKET_UPDATED]: 'updated the ticket',
+  [NotificationType.IDEA_UPDATED]: 'updated the idea',
 };
 
 const PANEL_ID = 'notifications';
@@ -67,7 +71,7 @@ export function NotificationBell() {
           {notifications.map((notification) => (
             <li key={notification.id}>
               <Link
-                href={`/projects/${notification.task.projectId}?task=${notification.task.id}`}
+                href={notification.path as Route}
                 onClick={() => handleOpen(notification)}
                 className={cn(
                   'block border-l-2 border-brand-orange px-3 py-3 text-sm hover:bg-white/5',
@@ -76,7 +80,7 @@ export function NotificationBell() {
               >
                 {!notification.readAt && <span className="sr-only">Unread: </span>}
                 <span className="font-medium">{notification.actor.name}</span> {ACTIONS[notification.type]}{' '}
-                <span className="break-words font-medium">{notification.task.title}</span>
+                <span className="break-words font-medium">{notification.title}</span>
                 <span className="block text-xs text-text-muted">{formats.dateTime(notification.createdAt)}</span>
               </Link>
             </li>
