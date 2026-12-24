@@ -2,6 +2,7 @@ import { ChildProcess, spawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import { AddressInfo, createServer, Server } from 'net';
 import { io } from 'socket.io-client';
+import { PrismaClient } from '@threebugs/database';
 
 /**
  * Runs the built server (dist/main.js) against a real Postgres and talks to it over HTTP, like a client does.
@@ -179,14 +180,14 @@ describe('API', () => {
 
     it('sends live updates only to members', async () => {
       const connect = (cookie?: string) => {
-        const received: string[] = [];
+        const received: unknown[][] = [];
         const socket = io(`${new URL(base).origin}/kanban`, {
           transports: ['websocket'],
           reconnection: false,
           forceNew: true,
           extraHeaders: cookie ? { cookie } : undefined,
         });
-        socket.on('task:created', (task) => received.push(task.title));
+        socket.on('tasks:changed', (...content) => received.push(content));
         socket.on('connect', () => socket.emit('join_project', { projectId }));
         return { socket, received };
       };
@@ -198,12 +199,13 @@ describe('API', () => {
       const dropped = new Promise((resolve) => stranger.socket.on('disconnect', resolve));
       await Promise.all([joined, refused, dropped]);
 
-      const delivered = new Promise((resolve) => member.socket.on('task:created', resolve));
+      const delivered = new Promise((resolve) => member.socket.on('tasks:changed', resolve));
       await call('POST', `/projects/${projectId}/tasks`, { as: alice, body: { title: 'Secret' } });
       await delivered;
       await new Promise((resolve) => setTimeout(resolve, 200));
 
-      expect(member.received).toEqual(['Secret']);
+      // No content: a client on the same board may not see every task.
+      expect(member.received).toEqual([[]]);
       expect(outsider.received).toEqual([]);
       expect(stranger.received).toEqual([]);
       [member, outsider, stranger].forEach(({ socket }) => socket.close());
@@ -419,6 +421,208 @@ describe('API', () => {
       expect((await call('GET', path, { as: nina })).status).toBe(200);
     });
   });
+
+  describe('task collaboration', () => {
+    let owner: Session;
+    let member: Session;
+    let client: Session;
+    let tasks: string;
+    let open: string;
+    let internal: string;
+
+    const join = async (name: string, role: string, projectIds?: string[]) => {
+      const email = `${name.replace(' ', '.')}-${run}@example.com`;
+      const invitation = await call('POST', '/organizations/invitations', { as: owner, body: { email, role, projectIds } });
+      expect(invitation.status).toBe(201);
+      const token = /token=([0-9a-f]{48})/.exec(mails[mails.length - 1])![1];
+      return toSession(
+        await call('POST', '/organizations/invitations/accept', { body: { token, name, password: 'correct-horse' } }),
+      );
+    };
+    const newTask = async (body: object) => {
+      const response = await call('POST', tasks, { as: owner, body });
+      expect(response.status).toBe(201);
+      return response.body.id as string;
+    };
+    const update = (id: string, body: object, as = owner) => call('PATCH', `${tasks}/${id}`, { as, body });
+    const notifications = async (as: Session) => (await call('GET', '/notifications', { as })).body;
+
+    beforeAll(async () => {
+      owner = await register('Tess');
+      const project = await call('POST', '/projects', { as: owner, body: { name: `Collaboration ${run}` } });
+      tasks = `/projects/${project.body.id}/tasks`;
+      member = await join('Mai Tran', 'MEMBER');
+      client = await join('Clio', 'CLIENT', [project.body.id]);
+      open = await newTask({ title: 'Open' });
+      internal = await newTask({ title: 'Internal', isInternal: true });
+    });
+
+    it('hides internal tasks from clients, also behind a dependency', async () => {
+      const link = await call('POST', `${tasks}/${open}/dependencies`, { as: owner, body: { dependsOnTaskId: internal } });
+      expect(link.status).toBe(201);
+      const list = await call('GET', tasks, { as: client });
+      expect(list.body.map(({ id }: { id: string }) => id)).toEqual([open]);
+      expect(list.body[0].dependencies).toEqual([]);
+      expect(JSON.stringify(list.body)).not.toContain(internal);
+      for (const path of ['comments', 'activity']) {
+        expect((await call('GET', `${tasks}/${internal}/${path}`, { as: client })).status).toBe(404);
+        expect((await call('GET', `${tasks}/${open}/${path}`, { as: alice })).status).toBe(404);
+      }
+      expect((await call('POST', `${tasks}/${internal}/comments`, { as: client, body: { body: 'hi' } })).status).toBe(404);
+      expect((await call('GET', '/organizations/domains', { as: client })).status).toBe(403);
+      expect((await call('DELETE', `${tasks}/${open}/dependencies/${internal}`, { as: owner })).status).toBe(200);
+    });
+
+    it('assigns tasks only to the team, and tells them', async () => {
+      expect((await update(open, { assigneeId: client.user.id })).status).toBe(400);
+      expect((await update(open, { assigneeId: alice.user.id })).status).toBe(400);
+      const assigned = await update(open, { assigneeId: member.user.id });
+      expect(assigned.body.assignee).toEqual({ id: member.user.id, name: 'Mai Tran' });
+
+      const { data, unread } = await notifications(member);
+      expect(unread).toBe(1);
+      expect(data[0]).toMatchObject({ type: 'ASSIGNED', task: { id: open }, actor: { name: 'Tess' }, readAt: null });
+      expect((await call('POST', `/notifications/${data[0].id}/read`, { as: client })).status).toBe(404);
+      expect((await call('POST', `/notifications/${data[0].id}/read`, { as: member })).status).toBe(204);
+      expect((await notifications(member)).unread).toBe(0);
+    });
+
+    it('lets clients comment, and keeps deleted comments in place', async () => {
+      const comments = `${tasks}/${open}/comments`;
+      const added = await call('POST', comments, { as: client, body: { body: 'Please check, @mai tran' } });
+      expect(added.status).toBe(201);
+      expect((await notifications(member)).data[0].type).toBe('MENTIONED');
+      expect((await notifications(owner)).data[0].type).toBe('COMMENTED');
+      expect((await call('POST', comments, { as: client, body: { body: '   ' } })).status).toBe(400);
+
+      const path = `${comments}/${added.body.id}`;
+      expect((await call('PATCH', path, { as: owner, body: { body: 'Changed' } })).status).toBe(403);
+      expect((await call('DELETE', path, { as: member })).status).toBe(403);
+      expect((await call('PATCH', path, { as: client, body: { body: 'Better' } })).body.editedAt).toBeTruthy();
+      expect((await call('DELETE', path, { as: client })).status).toBe(204);
+      expect((await call('GET', comments, { as: owner })).body).toEqual([
+        expect.objectContaining({ id: added.body.id, body: '', deletedAt: expect.any(String) }),
+      ]);
+      expect((await call('PATCH', path, { as: client, body: { body: 'Back' } })).status).toBe(404);
+    });
+
+    it('does not tell a client about an internal task', async () => {
+      const body = { body: '@Clio and @Mai Tran' };
+      expect((await call('POST', `${tasks}/${internal}/comments`, { as: owner, body })).status).toBe(201);
+      expect((await notifications(client)).data).toEqual([]);
+      expect((await notifications(member)).data[0].task.id).toBe(internal);
+      // A task that becomes internal later also disappears from the list.
+      const visible = { body: '@Clio' };
+      await call('POST', `${tasks}/${open}/comments`, { as: owner, body: visible });
+      expect((await notifications(client)).unread).toBe(1);
+      await update(open, { isInternal: true });
+      expect(await notifications(client)).toMatchObject({ data: [], unread: 0 });
+      await update(open, { isInternal: false });
+    });
+
+    it('keeps the tasks when a label is deleted', async () => {
+      const label = await call('POST', '/labels', { as: member, body: { name: 'Design', color: '#ff6a00' } });
+      expect(label.status).toBe(201);
+      expect((await call('POST', '/labels', { as: owner, body: { name: 'Design', color: '#000000' } })).status).toBe(409);
+      expect((await call('POST', '/labels', { as: owner, body: { name: 'Bad', color: 'red;x' } })).status).toBe(400);
+      expect((await call('GET', '/labels', { as: client })).status).toBe(403);
+      expect((await call('DELETE', `/labels/${label.body.id}`, { as: alice })).status).toBe(404);
+
+      expect((await update(open, { labelIds: [label.body.id] })).body.labels).toEqual([label.body]);
+      expect((await call('PATCH', `/projects/${projectId}/tasks/${taskId}`, { as: alice, body: { labelIds: [label.body.id] } })).status).toBe(404);
+      expect((await call('DELETE', `/labels/${label.body.id}`, { as: owner })).status).toBe(204);
+      const task = (await call('GET', tasks, { as: owner })).body.find(({ id }: { id: string }) => id === open);
+      expect(task.labels).toEqual([]);
+    });
+
+    it('writes the history of a task, also for changes by the system', async () => {
+      await call('POST', `${tasks}/${open}/move`, { as: member, body: { targetStatus: 'IN_REVIEW', targetPosition: 5 } });
+      const demote = (role: string) =>
+        call('PATCH', `/organizations/members/${member.user.id}`, { as: owner, body: { role } });
+      expect((await demote('CLIENT')).status).toBe(204);
+      expect((await demote('MEMBER')).status).toBe(204);
+
+      const { body } = await call('GET', `${tasks}/${open}/activity`, { as: client });
+      expect(body.slice(0, 2)).toEqual([
+        expect.objectContaining({ actor: null, field: 'assignee', from: 'Mai Tran', to: null }),
+        expect.objectContaining({ actor: { id: member.user.id, name: 'Mai Tran' }, field: 'status', from: 'TODO', to: 'IN_REVIEW' }),
+      ]);
+      expect(body[body.length - 1]).toMatchObject({ field: 'created', actor: { name: 'Tess' } });
+    });
+
+    it('records every change for the owner only, without secrets', async () => {
+      expect((await call('GET', '/audit-logs', { as: member })).status).toBe(403);
+      await update(open, { title: '=Renamed' });
+      const { body } = await call('GET', '/audit-logs', { as: owner });
+      expect(body.data[0]).toMatchObject({
+        actorEmail: owner.user.email,
+        ip: expect.stringContaining('127.0.0.1'),
+        method: 'PATCH',
+        path: `/api/v1${tasks}/${open}`,
+        action: 'updateTask',
+        changes: { title: { from: 'Open', to: '=Renamed' } },
+      });
+      expect(body.actions).toEqual(expect.arrayContaining(['register', 'createProject', 'acceptInvitation', 'updateMember']));
+      expect(body.actions).not.toContain('markNotificationRead');
+      const text = JSON.stringify(body);
+      expect(text).not.toMatch(/correct-horse|password|token|hash/i);
+      expect(text).not.toContain(alice.user.email);
+
+      const removed = await call('GET', '/audit-logs?action=deleteComment', { as: owner });
+      expect(removed.body.data).toHaveLength(1);
+      expect(removed.body.data[0].changes.deletedAt.from).toBeNull();
+      expect((await call('GET', `/audit-logs?to=2020-01-01`, { as: owner })).body.data).toEqual([]);
+      expect((await call('GET', '/audit-logs?from=yesterday', { as: owner })).status).toBe(400);
+    });
+
+    it('exports the audit log in chunks, and records the export', async () => {
+      const db = new PrismaClient({ datasourceUrl: databaseUrl });
+      try {
+        const { organizationId, id: actorId, email: actorEmail } = owner.user;
+        const entry = { organizationId, actorId, actorEmail, method: 'POST', path: '/bulk', action: 'bulk', changes: {} };
+        await db.auditLog.createMany({ data: Array.from({ length: 1001 }, () => entry) });
+
+        const all = await call('GET', '/audit-logs/export', { as: owner });
+        expect(all.headers.get('content-type')).toContain('text/csv');
+        expect(all.body.split('"/bulk"')).toHaveLength(1002);
+        const bulk = await call('GET', '/audit-logs/export?action=bulk', { as: owner });
+        expect(bulk.body.trim().split('\r\n')).toHaveLength(1002);
+        expect((await call('GET', '/audit-logs/export', { as: member })).status).toBe(403);
+
+        const { body } = await call('GET', '/audit-logs?action=exportAuditLogs', { as: owner });
+        expect(body.data.map(({ changes }: { changes: object }) => changes)).toEqual([{ action: { to: 'bulk' } }, {}]);
+
+        await expect(db.auditLog.deleteMany()).rejects.toThrow('The audit log cannot be changed');
+        await expect(db.auditLog.updateMany({ data: { action: 'x' } })).rejects.toThrow('The audit log cannot be changed');
+      } finally {
+        await db.$disconnect();
+      }
+    }, 20_000);
+  });
+
+  it('asks for a password before it shows the API docs in production', async () => {
+    const probe = createServer();
+    const port = await listen(probe);
+    await new Promise((resolve) => probe.close(resolve));
+    const child = startApi({ PORT: String(port), NODE_ENV: 'production', API_DOCS_PASSWORD: 'open-the-docs' });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        child.stdout!.on('data', (chunk) => String(chunk).includes('API Server running') && resolve());
+        child.on('close', () => reject(new Error('The API did not start')));
+      });
+      const get = async (path: string, password?: string) => {
+        const authorization = `Basic ${Buffer.from(`docs:${password}`).toString('base64')}`;
+        return (await fetch(`http://127.0.0.1:${port}${path}`, { headers: password ? { authorization } : {} })).status;
+      };
+      for (const path of ['/api/docs', '/api/docs/', '/api/docs-json', '/api/docs-yaml', '/API/docs-json']) {
+        expect(await get(path)).toBe(401);
+        expect(await get(path, 'wrong-password')).toBe(401);
+        expect(await get(path, 'open-the-docs')).toBe(200);
+      }
+    } finally {
+      child.kill();
+    }
+  }, 30_000);
 
   describe('sessions', () => {
     const login = () => call('POST', '/auth/login', { body: { email: bob.user.email, password: 'correct-horse' } });
