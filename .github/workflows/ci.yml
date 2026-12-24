@@ -10,6 +10,19 @@ jobs:
   validate:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -36,3 +49,13 @@ jobs:
 
       - name: Run Tests
         run: pnpm run test
+
+      - name: Run End-to-End Tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          pnpm --filter @threebugs/database deploy:migrate
+          pnpm --filter @threebugs/api build
+          pnpm --filter @threebugs/api test:e2e
