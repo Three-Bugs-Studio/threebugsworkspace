@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   Req,
   Res,
@@ -14,9 +15,19 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import { AuthGuard } from '@nestjs/passport';
 import { Response, Request } from 'express';
 import { env } from '../../core/env';
+import { AccountService } from './account.service';
 import { AuthService } from './auth.service';
 import { clearAuthCookies, setAuthCookies } from './auth-cookies';
-import { RegisterDto, LoginDto, RefreshTokenDto } from './dto';
+import {
+  RegisterDto,
+  LoginDto,
+  RefreshTokenDto,
+  AccountTokenDto,
+  ChangeEmailDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  UpdateProfileDto,
+} from './dto';
 import { Public, CurrentUser, ThrottleAuth } from './decorators';
 import { AuthTokenResult } from './types';
 import { SkipAudit } from '../audit/skip-audit.decorator';
@@ -24,7 +35,10 @@ import { SkipAudit } from '../audit/skip-audit.decorator';
 @ApiTags('Auth & Security')
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private accountService: AccountService,
+  ) {}
 
   @Public()
   @ThrottleAuth()
@@ -93,7 +107,50 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Fetch authenticated user profile' })
   async getMe(@CurrentUser('sub') userId: string) {
-    return this.authService.getProfile(userId);
+    return this.accountService.getProfile(userId);
+  }
+
+  @Patch('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Change your own name, picture, time zone and notifications' })
+  async updateProfile(@CurrentUser('sub') userId: string, @Body() dto: UpdateProfileDto) {
+    return this.accountService.updateProfile(userId, dto);
+  }
+
+  @ThrottleAuth()
+  @Post('me/email')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Send a confirmation link to a new email address' })
+  async requestEmailChange(@CurrentUser('sub') userId: string, @Body() dto: ChangeEmailDto) {
+    await this.accountService.requestEmailChange(userId, dto);
+  }
+
+  @Public()
+  @ThrottleAuth()
+  @Post('confirm-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change the email address with the token from the confirmation link' })
+  async confirmEmail(@Body() dto: AccountTokenDto) {
+    return this.accountService.confirmEmail(dto.token);
+  }
+
+  @Public()
+  @ThrottleAuth()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Send a link to choose a new password, if the account exists' })
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    await this.accountService.requestPasswordReset(dto.email);
+  }
+
+  @Public()
+  @ThrottleAuth()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Set a new password with the token from the link, and end all sessions' })
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.accountService.resetPassword(dto);
   }
 
   @Public()
