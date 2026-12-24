@@ -56,10 +56,16 @@ export class AccountService {
       user.organizationId &&
       (await this.prisma.organization.findUnique({
         where: { id: user.organizationId },
-        select: { locale: true, currency: true, timezone: true, weekStartsOn: true },
+        select: { locale: true, currency: true, timezone: true, weekStartsOn: true, isSuspended: true },
       }));
     const { passwordHash, ...profile } = user;
-    return { ...profile, hasPassword: Boolean(passwordHash), organization: organization || null } as ProfileDto;
+    const { isSuspended = false, ...settings } = organization || {};
+    return {
+      ...profile,
+      hasPassword: Boolean(passwordHash),
+      organization: organization ? settings : null,
+      isSuspended: Boolean(env.STRIPE_SECRET_KEY) && isSuspended,
+    } as ProfileDto;
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto): Promise<ProfileDto> {
