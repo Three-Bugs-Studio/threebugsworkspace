@@ -21,6 +21,19 @@ const taskInclude = (clientId?: string) => ({
   labels: { select: LABEL_FIELDS, orderBy: { name: 'asc' as const } },
 });
 
+/** The times that the analytics are made of. A task that jumps straight to done has no start, so it has no duration. */
+const statusTimes = (status: TaskStatus, startedAt?: Date | null) => ({
+  completedAt: status === TaskStatus.DONE ? new Date() : null,
+  startedAt:
+    startedAt ?? (status === TaskStatus.IN_PROGRESS || status === TaskStatus.IN_REVIEW ? new Date() : null),
+});
+
+function assertDateOrder(start?: Date | null, due?: Date | null) {
+  if (start && due && start > due) {
+    throw new BadRequestException('The start date must not be after the due date');
+  }
+}
+
 @Injectable()
 export class TasksService {
   constructor(
@@ -51,6 +64,9 @@ export class TasksService {
     if (!project) {
       throw new NotFoundException('Project not found');
     }
+    const startDate = dto.startDate ? new Date(dto.startDate) : null;
+    const dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
+    assertDateOrder(startDate, dueDate);
     const dependsOnTaskIds = [...new Set(dto.dependsOnTaskIds)];
     await this.assertTasksInProject(dependsOnTaskIds, projectId);
 
@@ -84,7 +100,9 @@ export class TasksService {
         isInternal: dto.isInternal,
         labels: { connect: dto.labelIds?.map((id) => ({ id })) },
         activities: { create: { actorId: creatorId, field: 'created' } },
-        dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
+        startDate,
+        dueDate,
+        ...statusTimes(status),
       },
     });
 
@@ -152,11 +170,12 @@ export class TasksService {
   /**
    * Updates task details
    */
-  async updateTask(taskId: string, orgId: string, userId: string, { labelIds, dueDate, ...fields }: UpdateTaskDto) {
+  async updateTask(taskId: string, orgId: string, userId: string, { labelIds, startDate, dueDate, ...fields }: UpdateTaskDto) {
     await this.assertAssignable(fields.assigneeId, orgId);
     await this.assertOwnLabels(labelIds, orgId);
     return this.changeTask(taskId, orgId, userId, {
       ...fields,
+      startDate: startDate && new Date(startDate),
       dueDate: dueDate && new Date(dueDate),
       labels: labelIds && { set: labelIds.map((id) => ({ id })) },
     });
@@ -171,6 +190,12 @@ export class TasksService {
     const existing = await this.getTaskById(taskId, orgId);
     if (data.status === TaskStatus.DONE && existing.status !== TaskStatus.DONE) {
       await this.dependencyService.assertDependenciesCompleted(taskId, TaskStatus.DONE);
+    }
+
+    const { startDate = existing.startDate, dueDate = existing.dueDate } = data as Pick<TaskDto, 'startDate' | 'dueDate'>;
+    assertDateOrder(startDate, dueDate);
+    if (data.status && data.status !== existing.status) {
+      Object.assign(data, statusTimes(data.status as TaskStatus, existing.startedAt));
     }
 
     const task = await this.prisma.$transaction(async (tx) => {
@@ -209,7 +234,7 @@ export class TasksService {
   }
 
   /** Clients cannot change tasks, so nobody should wait for one to finish a task. */
-  private async assertAssignable(userId: string | null | undefined, organizationId: string) {
+  async assertAssignable(userId: string | null | undefined, organizationId: string) {
     if (!userId) return;
     const found = await this.prisma.user.count({
       where: { id: userId, organizationId, role: { not: UserRole.CLIENT } },
