@@ -1,9 +1,11 @@
 import { ChildProcess, spawn } from 'child_process';
-import { randomBytes, randomUUID } from 'crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'crypto';
 import { createServer as createHttpServer } from 'http';
 import { AddressInfo, createServer, Server } from 'net';
 import { io } from 'socket.io-client';
-import { PrismaClient } from '@threebugs/database';
+import Stripe from 'stripe';
+import { PrismaClient, UserRole } from '@threebugs/database';
+import { createFakeServices, createIdentityProvider, STRIPE_WEBHOOK_SECRET } from './fake-services';
 
 /**
  * Runs the built server (dist/main.js) against a real Postgres and talks to it over HTTP, like a client does.
@@ -17,6 +19,8 @@ const mails: string[] = [];
 let smtp: Server;
 let files: ReturnType<typeof createHttpServer>;
 const storedFiles = new Map<string, { type?: string; content: Buffer }>();
+const services = createFakeServices();
+let apiEnv: Record<string, string>;
 let api: ChildProcess;
 let base: string;
 
@@ -70,7 +74,7 @@ const createFileStore = () =>
   });
 
 // Above the default of 5, so that the tests can create enough accounts within a minute.
-const AUTH_LIMIT = 15;
+const AUTH_LIMIT = 40;
 
 const startApi = (env: Record<string, string>) =>
   spawn(process.execPath, ['dist/main.js'], {
@@ -129,7 +133,19 @@ describe('API', () => {
     base = `http://127.0.0.1:${port}/api/v1`;
     let output = '';
     files = createFileStore();
+    const servicesUrl = `http://127.0.0.1:${await listen(services.server)}`;
+    apiEnv = {
+      API_URL: `http://127.0.0.1:${port}`,
+      STRIPE_SECRET_KEY: 'sk_test_fake',
+      STRIPE_WEBHOOK_SECRET,
+      STRIPE_PRICE_ID: 'price_seat',
+      STRIPE_API_URL: servicesUrl,
+      SLACK_WEBHOOK_ORIGIN: servicesUrl,
+      GITHUB_API_URL: servicesUrl,
+      JWT_SECRET: randomUUID() + randomUUID(),
+    };
     api = startApi({
+      ...apiEnv,
       PORT: String(port),
       SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,
       R2_ENDPOINT: `http://127.0.0.1:${await listen(files)}`,
@@ -157,6 +173,7 @@ describe('API', () => {
     api?.kill();
     smtp?.close();
     files?.close();
+    services.server.close();
   });
 
   it('refuses to start with the public example secret', async () => {
@@ -1087,6 +1104,400 @@ describe('API', () => {
     }
   }, 30_000);
 
+  describe('connected services', () => {
+    let nora: Session;
+    let site: string;
+    let tasksPath: string;
+    const db = new PrismaClient({ datasourceUrl: databaseUrl });
+    const { state } = services;
+
+    const waitFor = async (check: () => boolean | Promise<boolean>) => {
+      for (let i = 0; i < 300; i++) {
+        if (await check()) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`Never happened: ${check}`);
+    };
+    const createTask = async (title: string) => {
+      const { status, body } = await call('POST', tasksPath, { as: nora, body: { title } });
+      expect(status).toBe(201);
+      return body;
+    };
+    const getTask = async (id: string) =>
+      (await call('GET', tasksPath, { as: nora })).body.find((task: any) => task.id === id);
+    const history = async (id: string, as = nora) => (await call('GET', `${tasksPath}/${id}/activity`, { as })).body;
+
+    beforeAll(async () => {
+      nora = await register('nora');
+      site = (await call('POST', '/projects', { as: nora, body: { name: 'Site' } })).body.id;
+      tasksPath = `/projects/${site}/tasks`;
+    });
+    afterAll(() => db.$disconnect());
+
+    /** Someone of the studio of Nora, without spending an invitation. */
+    const join = async (name: string, role: string) => {
+      const session = await register(name);
+      const { organizationId } = nora.user;
+      await db.user.update({ where: { id: session.user.id }, data: { role: role as UserRole, organizationId } });
+      if (role === 'CLIENT') await db.projectClient.create({ data: { projectId: site, userId: session.user.id } });
+      return session;
+    };
+
+    it('numbers the tasks of a project without gaps or doubles', async () => {
+      const tasks = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(createTask));
+      expect(tasks.map(({ number }) => number).sort()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('tells Slack, and stops after three failures', async () => {
+      const url = `${apiEnv.SLACK_WEBHOOK_ORIGIN}/services/T/B/x`;
+      const save = (secretUrl?: string, as = nora) => call('PUT', '/integrations/slack', { as, body: { secretUrl } });
+      expect((await save('http://169.254.169.254/latest')).status).toBe(400);
+      expect((await save(`${apiEnv.SLACK_WEBHOOK_ORIGIN}@evil.example/services`)).status).toBe(400);
+      expect((await save(url)).status).toBe(204);
+      expect(state.slack).toHaveLength(1);
+
+      await createTask('<!channel> & more');
+      await waitFor(() => state.slack.length === 2);
+      expect(state.slack[1].blocks[0].text.text).toContain('&lt;!channel&gt; &amp; more');
+      await call('PATCH', `/projects/${site}`, { as: nora, body: { status: 'COMPLETED' } });
+      await waitFor(() => state.slack.length === 3);
+      await call('PATCH', `/projects/${site}`, { as: nora, body: { status: 'COMPLETED' } });
+
+      const stored = await db.slackConnection.findUniqueOrThrow({ where: { organizationId: nora.user.organizationId } });
+      expect(stored.secretUrl).not.toContain('services');
+      const audit = await call('GET', '/audit-logs', { as: nora });
+      expect(JSON.stringify([(await call('GET', '/integrations/slack', { as: nora })).body, audit.body])).not.toContain('/services/T');
+
+      state.slackStatus = 500;
+      const before = mails.length;
+      for (let i = 4; i <= 6; i++) {
+        await createTask(`fails ${i}`);
+        await waitFor(() => state.slack.length === i);
+      }
+      await waitFor(() => mails.length > before);
+      expect(mails.slice(before)).toHaveLength(1);
+      expect((await call('GET', '/integrations/slack', { as: nora })).body.connection).toEqual({ isActive: false, lastError: 'error 500' });
+      await createTask('silent');
+      state.slackStatus = 200;
+      expect((await save()).status).toBe(204);
+      expect(state.slack).toHaveLength(7);
+      expect((await call('GET', '/integrations/slack', { as: bob })).body.connection).toBeNull();
+    }, 20_000);
+
+    describe('GitHub and deployments', () => {
+      let github: { id: string; secret: string };
+      const connect = async (provider: string, body: object, as = nora) =>
+        call('PUT', `/projects/${site}/connections/${provider}`, { as, body });
+      const hookId = ({ hookUrl }: { hookUrl: string }) => hookUrl.split('/').pop()!;
+      const post = async (id: string, payload: object, sign: (body: string) => Record<string, string>) => {
+        const body = JSON.stringify(payload);
+        const headers = { 'content-type': 'application/json', ...sign(body) };
+        return (await fetch(`${base}/hooks/${id}`, { method: 'POST', headers, body })).status;
+      };
+      const hmac = (algorithm: string, secret: string, body: string) => createHmac(algorithm, secret).update(body).digest('hex');
+      const repository = { full_name: 'studio/site', default_branch: 'main' };
+      const send = (event: string, payload: object, secret = github.secret) =>
+        post(github.id, { repository, ...payload }, (body) => ({
+          'x-github-event': event,
+          'x-hub-signature-256': `sha256=${hmac('sha256', secret, body)}`,
+        }));
+      const commit = (message: string, id = randomBytes(20).toString('hex')) => ({ id, message, url: `https://github.com/studio/site/commit/${id}` });
+
+      beforeAll(async () => {
+        expect((await connect('GITHUB', { repository: 'studio/site' }, bob)).status).toBe(404);
+        expect((await connect('GITHUB', {})).status).toBe(400);
+        const { status, body } = await connect('GITHUB', { repository: 'studio/site', token: 'ghp_test' });
+        expect(status).toBe(200);
+        github = { id: hookId(body), secret: body.secret };
+        const list = (await call('GET', `/projects/${site}/connections`, { as: nora })).body;
+        expect(list[0]).toEqual({ provider: 'GITHUB', hookUrl: body.hookUrl, repository: 'studio/site', hasToken: true });
+      });
+
+      it('refuses what is not signed, and another repository', async () => {
+        const { id, number } = await createTask('Untouched');
+        const payload = { ref: 'refs/heads/main', commits: [commit(`Fixes TASK-${number}`)] };
+        expect(await send('push', payload, 'wrong')).toBe(401);
+        expect(await post(randomUUID(), payload, () => ({}))).toBe(404);
+        expect(await send('push', { ...payload, repository: { full_name: 'evil/site', default_branch: 'main' } })).toBe(204);
+        expect((await getTask(id)).status).toBe('TODO');
+      });
+
+      it('moves tasks with commits', async () => {
+        const task = await createTask('Menu');
+        const first = commit(`Start TASK-${task.number}\n\nmore`);
+        expect(await send('push', { ref: 'refs/heads/menu', commits: [first] })).toBe(204);
+        expect((await getTask(task.id)).status).toBe('IN_PROGRESS');
+        // The same push again changes nothing.
+        await call('PATCH', `${tasksPath}/${task.id}`, { as: nora, body: { status: 'TODO' } });
+        await send('push', { ref: 'refs/heads/menu', commits: [first] });
+        expect((await getTask(task.id)).status).toBe('TODO');
+        expect((await history(task.id)).filter(({ field }: any) => field === 'commit')).toHaveLength(1);
+
+        // Closing counts only on the main branch, also for a commit that was seen before.
+        const last = commit(`Fixes TASK-${task.number}`);
+        await send('push', { ref: 'refs/heads/menu', commits: [last] });
+        expect((await getTask(task.id)).status).toBe('IN_PROGRESS');
+        await send('push', { ref: 'refs/heads/main', commits: [last] });
+        expect((await getTask(task.id)).status).toBe('DONE');
+      });
+
+      it('notes why a blocked task was not closed', async () => {
+        const [blocker, blocked] = [await createTask('First'), await createTask('Second')];
+        await call('POST', `${tasksPath}/${blocked.id}/dependencies`, { as: nora, body: { dependsOnTaskId: blocker.id } });
+        expect(await send('push', { ref: 'refs/heads/main', commits: [commit(`Fix TASK-${blocked.number}`)] })).toBe(204);
+        expect((await getTask(blocked.id)).status).not.toBe('DONE');
+        expect((await history(blocked.id)).some(({ field }: any) => field === 'note')).toBe(true);
+      });
+
+      it('makes tasks from issues and keeps both conversations together', async () => {
+        const issue = { number: 7, title: 'Broken link', body: 'On the home page', html_url: 'https://github.com/studio/site/issues/7' };
+        await send('issues', { action: 'opened', issue });
+        await send('issues', { action: 'opened', issue });
+        const made = (await call('GET', tasksPath, { as: nora })).body.filter(({ title }: any) => title === 'Broken link');
+        expect(made).toHaveLength(1);
+        expect(made[0].isInternal).toBe(true);
+
+        const comment = { id: 1, body: 'I can see it too', user: { login: 'octo', type: 'User' } };
+        await send('issue_comment', { action: 'created', issue, comment });
+        await send('issue_comment', { action: 'created', issue, comment });
+        await send('issue_comment', { action: 'created', issue, comment: { ...comment, id: 2, user: { login: 'ci', type: 'Bot' } } });
+        const comments = `${tasksPath}/${made[0].id}/comments`;
+        expect((await call('GET', comments, { as: nora })).body).toMatchObject([{ author: null, githubAuthor: 'octo', body: 'I can see it too' }]);
+
+        await call('POST', comments, { as: nora, body: { body: 'Fixed soon' } });
+        await waitFor(() => state.github.length === 1);
+        const [sent] = state.github;
+        expect(sent).toMatchObject({ path: '/repos/studio/site/issues/7/comments', authorization: 'Bearer ghp_test' });
+        // Our own comment comes back as an event.
+        await send('issue_comment', { action: 'created', issue, comment: { ...comment, id: 3, body: sent.body.body } });
+        expect((await call('GET', comments, { as: nora })).body).toHaveLength(2);
+
+        await send('issues', { action: 'closed', issue });
+        expect((await getTask(made[0].id)).status).toBe('DONE');
+        await send('issues', { action: 'reopened', issue });
+        expect((await getTask(made[0].id)).status).toBe('TODO');
+      });
+
+      it('links pull requests and hides the work on the code from clients', async () => {
+        const task = await createTask('Header');
+        const pull_request = {
+          number: 8, title: 'Header', body: `Closes TASK-${task.number}`, merged: false,
+          html_url: 'https://github.com/studio/site/pull/8', head: { ref: 'header' }, base: { ref: 'main' },
+        };
+        await send('pull_request', { action: 'opened', pull_request });
+        await send('pull_request_review_comment', { action: 'created', pull_request, comment: { id: 1, body: 'Rename this', user: { login: 'octo', type: 'User' } } });
+        const client = await join('cleo', 'CLIENT');
+        const comments = `${tasksPath}/${task.id}/comments`;
+        expect((await call('GET', comments, { as: nora })).body).toHaveLength(1);
+        expect((await call('GET', comments, { as: client })).body).toEqual([]);
+        expect((await history(task.id, client)).map(({ field }: any) => field)).toEqual(['created']);
+
+        // What a client writes stays here.
+        await call('POST', comments, { as: client, body: { body: 'Private words' } });
+        await send('pull_request', { action: 'closed', pull_request: { ...pull_request, merged: true } });
+        expect((await getTask(task.id)).status).toBe('DONE');
+        expect(JSON.stringify(state.github)).not.toContain('Private words');
+      });
+
+      it('shows deployments of Vercel and Netlify', async () => {
+        const task = await createTask('Footer');
+        const vercel = hookId((await connect('VERCEL', { secret: 'secret-made-by-vercel' })).body);
+        const deployment = { url: 'site-abc.vercel.app', meta: { githubCommitMessage: `Footer TASK-${task.number}`, githubCommitRef: 'x' } };
+        const fromVercel = (type: string, secret = 'secret-made-by-vercel') =>
+          post(vercel, { type, payload: { deployment } }, (body) => ({ 'x-vercel-signature': hmac('sha1', secret, body) }));
+        expect(await fromVercel('deployment.created', 'wrong')).toBe(401);
+        expect(await fromVercel('deployment.created')).toBe(204);
+        expect(await fromVercel('deployment.error')).toBe(204);
+        expect(await fromVercel('deployment.error')).toBe(204);
+
+        const { body } = await connect('NETLIFY', {});
+        const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+        const event = { state: 'ready', branch: `task-${task.number}`, title: null, deploy_ssl_url: 'javascript:alert(1)' };
+        expect(await post(hookId(body), event, (text) => {
+          const token = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ iss: 'netlify', sha256: createHash('sha256').update(text).digest('hex') })}`;
+          return { 'x-webhook-signature': `${token}.${createHmac('sha256', body.secret).update(token).digest('base64url')}` };
+        })).toBe(204);
+
+        const entries = (await history(task.id)).filter(({ field }: any) => field === 'deployment');
+        expect(entries.map(({ to, url }: any) => [to, url]).reverse()).toEqual([
+          ['Building on Vercel', 'https://site-abc.vercel.app'],
+          ['Failed on Vercel', 'https://site-abc.vercel.app'],
+          ['Succeeded on Netlify', null],
+        ]);
+      });
+
+      it('forgets the token when the repository changes', async () => {
+        const { body } = await connect('GITHUB', { repository: 'studio/other' });
+        expect(body).toMatchObject({ hasToken: false });
+        expect(body.secret).toBeUndefined();
+      });
+    });
+
+    describe('billing', () => {
+      const stripe = new Stripe('sk_test_fake');
+      const customer = () => `cus_${nora.user.organizationId}`;
+      const webhook = async (type: string, secret = STRIPE_WEBHOOK_SECRET) => {
+        const payload = JSON.stringify({ id: 'evt_1', object: 'event', type, data: { object: { customer: customer() } } });
+        const headers = {
+          'content-type': 'application/json',
+          'stripe-signature': stripe.webhooks.generateTestHeaderString({ payload, secret }),
+        };
+        return (await fetch(`${base}/billing/webhook`, { method: 'POST', headers, body: payload })).status;
+      };
+      const setSubscription = (status: string, reason: string | null = null) => {
+        const [old] = state.subscriptions;
+        const items = old?.items ?? { data: [{ id: 'si_1', quantity: 1 }] };
+        state.subscriptions = [{ id: 'sub_1', customer: customer(), status, cancellation_details: { reason }, items }];
+      };
+
+      it('shows prices with coupons and refuses codes that do not work', async () => {
+        const preview = (coupon?: string) => call('POST', '/billing/preview', { as: nora, body: { coupon } });
+        // Nora alone: the client is free.
+        expect((await preview('WELCOME20')).body).toEqual({ currency: 'USD', subtotal: 1000, discount: 200, tax: 0, total: 800 });
+        for (const code of ['NOPE', 'OTHERPLAN', 'NEWONLY']) expect((await preview(code)).status).toBe(400);
+        const checkout = await call('POST', '/billing/checkout', { as: nora, body: { coupon: 'WELCOME20' } });
+        expect(checkout.body.url).toContain('checkout.stripe.com');
+        expect(state.checkouts[0]).toMatchObject({ 'line_items[0][quantity]': '1', 'discounts[0][promotion_code]': 'promo_WELCOME20' });
+      });
+
+      it('locks a studio that did not pay, and opens it again', async () => {
+        const member = await join('milo', 'MEMBER');
+        setSubscription('unpaid');
+        expect(await webhook('customer.subscription.updated', 'whsec_wrong')).toBe(400);
+        expect((await call('GET', '/projects', { as: nora })).status).toBe(200);
+
+        expect(await webhook('customer.subscription.updated')).toBe(204);
+        expect((await call('GET', '/projects', { as: nora })).status).toBe(402);
+        expect((await call('GET', '/projects', { as: member })).status).toBe(402);
+        expect((await call('GET', '/projects', { as: alice })).status).toBe(200);
+        expect((await call('GET', '/auth/me', { as: member })).body.isSuspended).toBe(true);
+        expect((await call('GET', '/billing', { as: nora })).body).toMatchObject({ status: 'unpaid', isSuspended: true, seats: 2 });
+        expect((await call('GET', '/billing', { as: member })).status).toBe(403);
+        expect((await call('POST', '/billing/portal', { as: nora })).body.url).toContain('billing.stripe.com');
+
+        for (const [status, reason, expected] of [
+          ['past_due', null, 200],
+          ['canceled', 'payment_failed', 402],
+          ['canceled', 'cancellation_requested', 200],
+          ['active', null, 200],
+        ] as const) {
+          setSubscription(status, reason);
+          await webhook('customer.subscription.updated');
+          expect([status, (await call('GET', '/projects', { as: nora })).status]).toEqual([status, expected]);
+        }
+        expect((await call('POST', '/billing/checkout', { as: nora, body: {} })).status).toBe(409);
+      });
+
+      it('lists invoices without drafts, only for the studio', async () => {
+        expect((await call('GET', '/billing/invoices', { as: nora })).body).toMatchObject([{ number: 'A-1', total: 2000, currency: 'USD' }]);
+        expect((await call('GET', '/billing/invoices', { as: bob })).body).toEqual([]);
+        expect((await call('POST', '/billing/coupon', { as: nora, body: { coupon: 'WELCOME20' } })).status).toBe(204);
+      });
+
+      it('reports the seats once a day, also with two servers', async () => {
+        const updates = () => state.updates.filter(({ fields }) => fields['items[0][quantity]']);
+        const others = [0, 1].map(() => startApi({ ...apiEnv, PORT: '0' }));
+        try {
+          await waitFor(() => updates().length > 0);
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        } finally {
+          others.forEach((other) => other.kill());
+        }
+        expect(updates()).toMatchObject([
+          { path: '/v1/subscriptions/sub_1', fields: { 'items[0][id]': 'si_1', 'items[0][quantity]': '2', proration_behavior: 'create_prorations' } },
+        ]);
+        expect((await call('GET', '/billing', { as: nora })).body.reports).toMatchObject([{ seats: 2 }]);
+      }, 30_000);
+    });
+
+    describe('company login', () => {
+      const issuer = 'https://idp.example.com';
+      const provider = createIdentityProvider(issuer);
+      const settings = {
+        entryPoint: 'https://idp.example.com/login', issuer, certificate: provider.certificate, groupAttribute: 'groups',
+        adminGroup: 'leads', memberGroup: 'staff', sessionHours: 1, isRequired: false,
+      };
+      const start = async () => (await call('GET', `/auth/sso/${nora.user.organizationId}`)).headers.get('location')!;
+      const finish = async (SAMLResponse: string, organizationId = nora.user.organizationId) => {
+        const response = await fetch(`${base}/auth/sso/${organizationId}/callback`, {
+          method: 'POST', redirect: 'manual', body: new URLSearchParams({ SAMLResponse }),
+        });
+        return { isIn: response.headers.get('location')!.endsWith('/dashboard'), cookie: cookieHeader(response.headers.getSetCookie()) };
+      };
+      const login = async (email: string, groups = ['staff'], idp = provider) =>
+        finish(idp.answer(await start(), email, { groups, displayName: ['Sam Staff'] }));
+      const save = (changes: object = {}, as = nora) => call('PUT', '/auth/sso', { as, body: { ...settings, ...changes } });
+      const mail = (name: string) => `${name}-${run}@example.com`;
+      const role = async (name: string) => (await db.user.findUnique({ where: { email: mail(name) } }))?.role;
+
+      it('is set up by an owner only', async () => {
+        const admin = await join('astrid', 'ADMIN');
+        expect((await save({}, admin)).status).toBe(403);
+        expect((await save({ certificate: 'nonsense' })).status).toBe(400);
+        expect((await save({ entryPoint: 'javascript:alert(1)' })).status).toBe(400);
+        expect((await save()).status).toBe(204);
+        expect(await start()).toContain('https://idp.example.com/login?SAMLRequest=');
+      });
+
+      it('lets the team in with the role of their group', async () => {
+        const { isIn, cookie } = await login(mail('sam'));
+        expect(isIn).toBe(true);
+        const me = await call('GET', '/auth/me', { headers: { cookie } });
+        expect(me.body).toMatchObject({ name: 'Sam Staff', role: 'MEMBER' });
+        expect((await login(mail('sam'), ['staff', 'leads'])).isIn).toBe(true);
+        expect(await role('sam')).toBe('ADMIN');
+        expect((await login(mail('eve'), ['guests'])).isIn).toBe(false);
+        expect(await role('eve')).toBeUndefined();
+        await login(mail('nora'));
+        expect(await role('nora')).toBe('OWNER');
+        await login(mail('cleo'));
+        expect(await role('cleo')).toBe('CLIENT');
+      });
+
+      it('never opens an account of another studio', async () => {
+        expect((await login(mail('alice'), ['leads'])).isIn).toBe(false);
+      });
+
+      it('refuses forged, repeated and misdirected answers', async () => {
+        const answer = (isSigned = true, address?: string) =>
+          start().then((location) => provider.answer(address ?? location, mail('sam'), { groups: ['staff'] }, isSigned));
+        expect((await finish(await answer(false))).isIn).toBe(false);
+        expect((await login(mail('sam'), ['staff'], createIdentityProvider(issuer))).isIn).toBe(false);
+        const changed = Buffer.from(await answer(), 'base64').toString().replace(mail('sam'), mail('nora'));
+        expect((await finish(Buffer.from(changed).toString('base64'))).isIn).toBe(false);
+        expect((await finish(await answer(), alice.user.organizationId)).isIn).toBe(false);
+        expect((await finish('')).isIn).toBe(false);
+
+        const good = await answer();
+        const twice = await Promise.all([finish(good), finish(good)]);
+        expect(twice.filter(({ isIn }) => isIn)).toHaveLength(1);
+        expect((await finish(good)).isIn).toBe(false);
+
+        const late = await answer();
+        await db.ssoRequest.updateMany({ data: { createdAt: new Date(Date.now() - 61 * 60_000) } });
+        expect((await finish(late)).isIn).toBe(false);
+      });
+
+      it('closes the other ways in when it is required, and ends its sessions', async () => {
+        const { cookie } = await login(mail('sam'));
+        expect((await save({ isRequired: true })).status).toBe(204);
+        const password = (name: string) => call('POST', '/auth/login', { body: { email: mail(name), password: 'correct-horse' } });
+        expect((await password('milo')).status).toBe(401);
+        expect((await password('nora')).status).toBe(200);
+
+        const refresh = (value: string) => call('POST', '/auth/refresh', { headers: { cookie: value }, body: {} });
+        const refreshed = await refresh(cookie);
+        expect(refreshed.status).toBe(200);
+        const newest = await db.refreshToken.findFirstOrThrow({ where: { user: { email: mail('sam') } }, orderBy: { createdAt: 'desc' } });
+        expect(newest.expiresAt.getTime()).toBeLessThan(Date.now() + 61 * 60_000);
+        expect(newest.sessionEndsAt).toEqual(newest.expiresAt);
+        await db.refreshToken.updateMany({ where: { id: newest.id }, data: { expiresAt: new Date() } });
+        expect((await refresh(cookieHeader(refreshed.cookies))).status).toBe(401);
+      });
+    });
+  });
+
+  // Last, because it uses up the logins of this minute.
   describe('sessions', () => {
     const login = () => call('POST', '/auth/login', { body: { email: bob.user.email, password: 'correct-horse' } });
     const refresh = (cookie: string) => call('POST', '/auth/refresh', { body: {}, headers: { cookie } });
