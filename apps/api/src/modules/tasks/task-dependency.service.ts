@@ -26,7 +26,7 @@ export class TaskDependencyService {
       if (currentId === taskId) {
         this.logger.warn(`Circular dependency detected: Task ${taskId} -> Task ${dependsOnTaskId} -> ... -> Task ${taskId}`);
         throw new BadRequestException(
-          'Circular dependency detected! Task dependency graph must remain a Directed Acyclic Graph (DAG).',
+          'These tasks would wait for each other. Remove the other link first.',
         );
       }
 
