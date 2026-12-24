@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsEnum, IsOptional, IsArray, IsDateString } from 'class-validator';
+import { ArrayUnique, IsBoolean, IsUUID, IsString, IsNotEmpty, IsEnum, IsOptional, IsArray, IsDateString } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TaskStatus, TaskPriority } from '@threebugs/types';
 
@@ -25,8 +25,19 @@ export class CreateTaskDto {
 
   @ApiPropertyOptional({ description: 'ID of assigned user' })
   @IsOptional()
-  @IsString()
+  @IsUUID()
   assigneeId?: string;
+
+  @ApiPropertyOptional({ description: 'Hide the task from clients' })
+  @IsOptional()
+  @IsBoolean()
+  isInternal?: boolean;
+
+  @ApiPropertyOptional({ type: [String], description: 'Every label of the task' })
+  @IsOptional()
+  @IsUUID(undefined, { each: true })
+  @ArrayUnique()
+  labelIds?: string[];
 
   @ApiPropertyOptional({ example: '2026-08-15T00:00:00.000Z', description: 'Task due date' })
   @IsOptional()
