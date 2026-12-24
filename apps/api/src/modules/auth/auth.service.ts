@@ -140,7 +140,7 @@ export class AuthService {
     if (!stored || (await this.prisma.refreshToken.deleteMany({ where })).count === 0) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
-    return this.issueTokens(stored.user);
+    return this.issueTokens(stored.user, stored.sessionEndsAt);
   }
 
   async logout(userId: string): Promise<void> {
@@ -150,6 +150,7 @@ export class AuthService {
     });
   }
 
+  /** With an end, the session comes from the company login and refreshing does not go beyond it. */
   async issueTokens(user: {
     id: string;
     email: string;
@@ -159,7 +160,8 @@ export class AuthService {
     organizationId?: string | null;
     workspaceId?: string | null;
     createdAt: Date;
-  }): Promise<AuthTokenResult> {
+  }, sessionEndsAt: Date | null = null): Promise<AuthTokenResult> {
+    if (!sessionEndsAt) await this.assertNoCompanyLogin(user);
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -170,13 +172,15 @@ export class AuthService {
 
     const accessToken = this.jwtService.sign(payload);
     const refreshToken = randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const inAWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const expiresAt = sessionEndsAt && sessionEndsAt < inAWeek ? sessionEndsAt : inAWeek;
 
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash: hashToken(refreshToken),
         expiresAt,
+        sessionEndsAt,
       },
     });
 
@@ -185,6 +189,15 @@ export class AuthService {
       refreshToken,
       user: this.mapUserToResponse(user),
     };
+  }
+
+  /** Passwords, Google and GitHub are closed to a team that must use its company login. */
+  private async assertNoCompanyLogin({ role, organizationId }: { role: any; organizationId?: string | null }) {
+    if (!organizationId || role === UserRole.OWNER || role === UserRole.CLIENT) return;
+    const sso = await this.prisma.ssoConnection.findUnique({ where: { organizationId } });
+    if (sso?.isRequired) {
+      throw new UnauthorizedException('Your studio uses its company login. Open the login link that your studio gave you.');
+    }
   }
 
   private mapUserToResponse(user: {
