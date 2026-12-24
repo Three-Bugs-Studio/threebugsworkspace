@@ -249,6 +249,20 @@ describe('API', () => {
       expect(joined.status).toBe(200);
       expect(joined.body.user).toMatchObject({ id: dave.user.id, organizationId: bob.user.organizationId, role: 'CLIENT' });
     });
+
+    it('lets a client read projects but not change them', async () => {
+      const erin = await register('erin');
+      const { token } = await invite(erin.user.email);
+      const client = toSession(await call('POST', '/organizations/invitations/join', { as: erin, body: { token } }));
+      const project = await call('POST', '/projects', { as: bob, body: { name: `Client work ${run}` } });
+      const path = `/projects/${project.body.id}`;
+
+      expect((await call('GET', path, { as: client })).status).toBe(200);
+      expect((await call('POST', '/projects', { as: client, body: { name: 'Mine' } })).status).toBe(403);
+      expect((await call('PATCH', path, { as: client, body: { name: 'Changed' } })).status).toBe(403);
+      expect((await call('DELETE', path, { as: client })).status).toBe(403);
+      expect((await call('PATCH', path, { as: bob, body: { name: `Renamed ${run}` } })).status).toBe(200);
+    });
   });
 
   describe('sessions', () => {
