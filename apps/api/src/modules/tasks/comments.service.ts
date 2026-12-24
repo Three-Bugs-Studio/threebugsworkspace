@@ -9,15 +9,19 @@ import {
   UserRole,
 } from '@threebugs/types';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { visibleProjects, visibleTasks } from '../../core/prisma/visible-projects';
 import { NotificationsService } from '../notifications/notifications.service';
 import { findMentions } from './mentions';
 import { TasksGateway } from './tasks.gateway';
 
+export const COMMENT_CREATED = 'comment.created';
+
 const PERSON = { select: { id: true, name: true } } as const;
 const COMMENT_FIELDS = {
   id: true,
   author: PERSON,
+  githubAuthor: true,
   body: true,
   editedAt: true,
   deletedAt: true,
@@ -30,6 +34,7 @@ export class CommentsService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly tasksGateway: TasksGateway,
+    private readonly eventBus: EventBusService,
   ) {}
 
   /** Everyone who can open the project: the team and its clients. */
@@ -44,7 +49,8 @@ export class CommentsService {
   async listComments(projectId: string, taskId: string, tenant: TenantContext): Promise<TaskCommentDto[]> {
     await this.getTask(projectId, taskId, tenant);
     const comments = await this.prisma.taskComment.findMany({
-      where: { taskId },
+      // Developers on GitHub do not write for clients.
+      where: { taskId, ...(tenant.clientId && { githubId: null }) },
       orderBy: { createdAt: 'asc' },
       select: COMMENT_FIELDS,
     });
@@ -69,6 +75,7 @@ export class CommentsService {
       .filter((id) => (id === task.assigneeId || id === task.creatorId) && !mentioned.includes(id));
     await this.notifications.notify(NotificationType.MENTIONED, mentioned, { taskId, actorId: authorId });
     await this.notifications.notify(NotificationType.COMMENTED, followers, { taskId, actorId: authorId });
+    if (!tenant.clientId) this.eventBus.emit(COMMENT_CREATED, { taskId, author: comment.author?.name, body });
     return comment;
   }
 
@@ -117,10 +124,11 @@ export class CommentsService {
     await this.getTask(projectId, taskId, tenant);
     // shortcut: shows the last 200 changes of a task, add pages when a task has more.
     const activity = await this.prisma.taskActivity.findMany({
-      where: { taskId },
+      // Entries with a link, and notes, are about the work on the code.
+      where: { taskId, ...(tenant.clientId && { url: null, field: { not: 'note' } }) },
       orderBy: { createdAt: 'desc' },
       take: 200,
-      select: { id: true, actor: PERSON, field: true, from: true, to: true, createdAt: true },
+      select: { id: true, actor: PERSON, field: true, from: true, to: true, url: true, createdAt: true },
     });
     return activity as unknown as TaskActivityDto[];
   }
