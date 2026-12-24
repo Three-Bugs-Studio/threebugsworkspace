@@ -32,7 +32,7 @@ export class ProjectsController {
     @Query('search') search?: string,
   ) {
     return this.projectsService.listProjects({
-      organizationId: tenant.organizationId,
+      tenant,
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
       search,
@@ -42,14 +42,14 @@ export class ProjectsController {
   @Get(':id')
   @ApiOperation({ summary: 'Get project by ID' })
   async findOne(@Tenant() tenant: TenantContext, @Param('id') id: string) {
-    return this.projectsService.getProjectById(id, tenant.organizationId);
+    return this.projectsService.getProjectById(id, tenant);
   }
 
   @Patch(':id')
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Update project by ID' })
   async update(@Tenant() tenant: TenantContext, @Param('id') id: string, @Body() dto: UpdateProjectDto) {
-    return this.projectsService.updateProject(id, tenant.organizationId, dto);
+    return this.projectsService.updateProject(id, tenant, dto);
   }
 
   @Delete(':id')
@@ -57,6 +57,6 @@ export class ProjectsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete project by ID' })
   async remove(@Tenant() tenant: TenantContext, @Param('id') id: string) {
-    await this.projectsService.deleteProject(id, tenant.organizationId);
+    await this.projectsService.deleteProject(id, tenant);
   }
 }
