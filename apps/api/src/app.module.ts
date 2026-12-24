@@ -1,22 +1,26 @@
-import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { PrismaService } from './core/prisma/prisma.service';
+import { env } from './core/env';
+import { PrismaModule } from './core/prisma/prisma.module';
 import { EventBusService } from './core/event-bus/event-bus.service';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './modules/auth';
-import { WorkspaceModule, TenantIsolationMiddleware } from './modules/workspace';
+import { WorkspaceModule } from './modules/workspace';
 import { StorageModule } from './modules/storage';
 import { TasksModule } from './modules/tasks';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+    PrismaModule,
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([
       {
-        ttl: Number(process.env.THROTTLE_TTL || 60) * 1000,
-        limit: Number(process.env.THROTTLE_LIMIT || 100),
+        ttl: env.THROTTLE_TTL * 1000,
+        limit: env.THROTTLE_LIMIT,
       },
     ]),
     AuthModule,
@@ -26,7 +30,6 @@ import { TasksModule } from './modules/tasks';
     TasksModule,
   ],
   providers: [
-    PrismaService,
     EventBusService,
     {
       provide: APP_GUARD,
@@ -41,10 +44,6 @@ import { TasksModule } from './modules/tasks';
       useClass: RolesGuard,
     },
   ],
-  exports: [PrismaService, EventBusService],
+  exports: [EventBusService],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(TenantIsolationMiddleware).forRoutes('*');
-  }
-}
+export class AppModule {}
