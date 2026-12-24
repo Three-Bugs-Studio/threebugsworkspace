@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { NotificationDto, NotificationType } from '@threebugs/types';
 import { Button, buttonStyles, cn, ErrorMessage } from '@threebugs/ui';
-import { formatDateTime } from '@threebugs/utils';
+import { useFormats } from '@/features/auth';
 import { useMarkRead, useNotifications } from '../hooks/use-notifications';
 
 const ACTIONS: Record<NotificationType, string> = {
@@ -20,6 +20,7 @@ const popover = { popover: 'auto' } as object;
 const popoverButton = { popoverTarget: PANEL_ID } as object;
 
 export function NotificationBell() {
+  const formats = useFormats();
   const { data, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useNotifications();
   const markRead = useMarkRead();
   const panel = useRef<HTMLDivElement>(null);
@@ -76,7 +77,7 @@ export function NotificationBell() {
                 {!notification.readAt && <span className="sr-only">Unread: </span>}
                 <span className="font-medium">{notification.actor.name}</span> {ACTIONS[notification.type]}{' '}
                 <span className="break-words font-medium">{notification.task.title}</span>
-                <span className="block text-xs text-text-muted">{formatDateTime(notification.createdAt)}</span>
+                <span className="block text-xs text-text-muted">{formats.dateTime(notification.createdAt)}</span>
               </Link>
             </li>
           ))}
