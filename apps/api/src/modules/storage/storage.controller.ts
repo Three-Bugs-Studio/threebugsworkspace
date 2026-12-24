@@ -9,7 +9,7 @@ import { UserRole, JwtPayload, TenantContext } from '@threebugs/types';
 
 @ApiTags('Storage & Attachments')
 @ApiBearerAuth()
-@Controller('api/v1/storage')
+@Controller('storage')
 export class StorageController {
   constructor(private readonly storageService: StorageService) {}
 
@@ -29,8 +29,8 @@ export class StorageController {
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Generate presigned URLs for multipart chunk parts' })
-  async getPresignedPartUrls(@Body() dto: PresignPartsDto) {
-    return this.storageService.getPresignedPartUrls(dto.fileKey, dto.uploadId, dto.partsCount);
+  async getPresignedPartUrls(@Tenant() tenant: TenantContext, @Body() dto: PresignPartsDto) {
+    return this.storageService.getPresignedPartUrls(tenant.organizationId, dto.fileKey, dto.uploadId, dto.partsCount);
   }
 
   @Post('multipart/complete')

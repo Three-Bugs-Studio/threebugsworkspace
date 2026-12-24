@@ -22,8 +22,8 @@ export class PrismaProjectRepository implements IProjectRepository {
     );
   }
 
-  async findById(id: string): Promise<ProjectEntity | null> {
-    const raw = await this.prisma.project.findUnique({ where: { id } });
+  async findById(id: string, organizationId: string): Promise<ProjectEntity | null> {
+    const raw = await this.prisma.project.findFirst({ where: { id, organizationId } });
     return raw ? this.mapToDomain(raw) : null;
   }
 
@@ -32,9 +32,12 @@ export class PrismaProjectRepository implements IProjectRepository {
     return raw ? this.mapToDomain(raw) : null;
   }
 
-  async findAll(params: { page: number; limit: number; search?: string }): Promise<{ projects: ProjectEntity[]; total: number }> {
-    const { page, limit, search } = params;
-    const where = search ? { name: { contains: search, mode: 'insensitive' as const } } : {};
+  async findAll(params: { organizationId: string; page: number; limit: number; search?: string }): Promise<{ projects: ProjectEntity[]; total: number }> {
+    const { organizationId, page, limit, search } = params;
+    const where = {
+      organizationId,
+      ...(search && { name: { contains: search, mode: 'insensitive' as const } }),
+    };
 
     const [rawList, total] = await Promise.all([
       this.prisma.project.findMany({

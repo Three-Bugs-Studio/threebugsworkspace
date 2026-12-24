@@ -65,8 +65,6 @@ export interface ProjectDto extends BaseEntity {
 export interface CreateProjectInput {
   name: string;
   description?: string;
-  organizationId: string;
-  workspaceId: string;
 }
 
 export interface UpdateProjectInput {
@@ -111,15 +109,12 @@ export interface AuthUserResponse {
 export interface TenantContext {
   organizationId: string;
   workspaceId?: string | null;
-  organizationName?: string;
-  workspaceName?: string;
 }
 
 export interface OrganizationInvitationDto extends BaseEntity {
   organizationId: string;
   email: string;
   role: UserRole;
-  token: string;
   invitedById: string;
   status: InvitationStatus;
   expiresAt: Date;

@@ -13,6 +13,7 @@ describe('AuthService', () => {
     prismaService = {
       user: {
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
       },
@@ -44,6 +45,26 @@ describe('AuthService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('validateOAuthUser', () => {
+    const profile = { provider: 'google', providerId: 'g-1', email: 'Owner@example.com', name: 'Owner' };
+
+    it('should refuse to join an account whose email was never verified', async () => {
+      prismaService.user.findUnique.mockResolvedValue({ id: 'squatter', emailVerifiedAt: null, providerId: null });
+
+      await expect(service.validateOAuthUser(profile)).rejects.toThrow('already exists');
+      expect(prismaService.user.update).not.toHaveBeenCalled();
+    });
+
+    it('should link an account whose email was verified', async () => {
+      const user = { id: 'u-1', emailVerifiedAt: new Date(), providerId: null };
+      prismaService.user.findUnique.mockResolvedValue(user);
+      prismaService.user.update.mockResolvedValue({ ...user, providerId: 'g-1' });
+
+      const result = await service.validateOAuthUser(profile);
+      expect(result.user.id).toBe('u-1');
+    });
   });
 
   describe('register', () => {

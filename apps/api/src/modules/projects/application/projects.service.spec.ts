@@ -22,11 +22,10 @@ describe('ProjectsService', () => {
     mockRepository.findBySlug.mockResolvedValue(null);
     mockRepository.save.mockImplementation((entity: ProjectEntity) => Promise.resolve(entity));
 
-    const result = await service.createProject({
-      name: 'New Project',
-      organizationId: 'org-1',
-      workspaceId: 'ws-1',
-    });
+    const result = await service.createProject(
+      { organizationId: 'org-1', workspaceId: 'ws-1' },
+      { name: 'New Project' },
+    );
 
     expect(result.name).toBe('New Project');
     expect(result.slug).toBe('new-project');

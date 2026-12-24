@@ -1,10 +1,13 @@
 import { Injectable, UnauthorizedException, BadRequestException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { RegisterDto, LoginDto } from './dto';
 import { JwtPayload, AuthTokenResult, AuthUserResponse } from './types';
 import { UserRole } from '@threebugs/types';
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 @Injectable()
 export class AuthService {
@@ -51,7 +54,7 @@ export class AuthService {
       },
     });
 
-    return this.generateTokensForUser(user);
+    return this.issueTokens(user);
   }
 
   async login(dto: LoginDto): Promise<AuthTokenResult> {
@@ -67,7 +70,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    return this.generateTokensForUser(user);
+    return this.issueTokens(user);
   }
 
   async validateOAuthUser(profile: {
@@ -77,6 +80,13 @@ export class AuthService {
     name: string;
     avatarUrl?: string | null;
   }): Promise<AuthTokenResult> {
+    const linked = await this.prisma.user.findFirst({
+      where: { provider: profile.provider, providerId: profile.providerId },
+    });
+    if (linked) {
+      return this.issueTokens(linked);
+    }
+
     let user = await this.prisma.user.findUnique({
       where: { email: profile.email.toLowerCase() },
     });
@@ -100,11 +110,15 @@ export class AuthService {
           avatarUrl: profile.avatarUrl,
           provider: profile.provider,
           providerId: profile.providerId,
+          emailVerifiedAt: new Date(),
           role: UserRole.OWNER,
           organizationId: org.id,
           workspaceId: org.workspaces[0]?.id || null,
         },
       });
+    } else if (!user.emailVerifiedAt) {
+      // Whoever registered this address never proved they own it, so their password must not open the real owner's account.
+      throw new ConflictException('An account with this email already exists. Log in with your password.');
     } else if (!user.providerId) {
       user = await this.prisma.user.update({
         where: { id: user.id },
@@ -116,32 +130,17 @@ export class AuthService {
       });
     }
 
-    return this.generateTokensForUser(user);
+    return this.issueTokens(user);
   }
 
-  async refreshToken(refreshTokenStr: string): Promise<AuthTokenResult> {
-    try {
-      const payload = this.jwtService.verify<JwtPayload>(refreshTokenStr, {
-        secret: process.env.JWT_REFRESH_SECRET || 'super-secret-refresh-key-change-in-production',
-      });
-
-      const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-      if (!user) {
-        throw new UnauthorizedException('User not found');
-      }
-
-      const activeToken = await this.prisma.refreshToken.findFirst({
-        where: { userId: user.id, isRevoked: false },
-      });
-
-      if (!activeToken) {
-        throw new UnauthorizedException('Refresh token is invalid or revoked');
-      }
-
-      return this.generateTokensForUser(user);
-    } catch {
+  async refreshToken(refreshToken: string): Promise<AuthTokenResult> {
+    const where = { tokenHash: hashToken(refreshToken), isRevoked: false, expiresAt: { gt: new Date() } };
+    const stored = await this.prisma.refreshToken.findFirst({ where, include: { user: true } });
+    // Each token works once: of two requests racing with the same token, only one deletes the row.
+    if (!stored || (await this.prisma.refreshToken.deleteMany({ where })).count === 0) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
+    return this.issueTokens(stored.user);
   }
 
   async logout(userId: string): Promise<void> {
@@ -159,7 +158,7 @@ export class AuthService {
     return this.mapUserToResponse(user);
   }
 
-  private async generateTokensForUser(user: {
+  async issueTokens(user: {
     id: string;
     email: string;
     name: string;
@@ -177,23 +176,14 @@ export class AuthService {
       workspaceId: user.workspaceId,
     };
 
-    const accessToken = this.jwtService.sign(payload, {
-      secret: process.env.JWT_SECRET || 'super-secret-key-change-in-production',
-      expiresIn: '15m',
-    });
-
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: process.env.JWT_REFRESH_SECRET || 'super-secret-refresh-key-change-in-production',
-      expiresIn: '7d',
-    });
-
-    const tokenHash = await bcrypt.hash(refreshToken, 10);
+    const accessToken = this.jwtService.sign(payload);
+    const refreshToken = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
-        tokenHash,
+        tokenHash: hashToken(refreshToken),
         expiresAt,
       },
     });

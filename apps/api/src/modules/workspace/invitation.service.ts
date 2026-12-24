@@ -1,55 +1,92 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
-import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '@threebugs/database';
+import { UserRole, InvitationStatus, JwtPayload } from '@threebugs/types';
+import { env } from '../../core/env';
+import { MailService } from '../../core/mail/mail.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { AuthService } from '../auth/auth.service';
+import { AuthTokenResult } from '../auth/types';
 import { CreateInvitationDto, AcceptInvitationDto } from './dto';
-import { UserRole, InvitationStatus } from '@threebugs/types';
+
+// The token is left out on purpose: only the invited mailbox may see it.
+const PUBLIC_FIELDS = {
+  id: true,
+  organizationId: true,
+  email: true,
+  role: true,
+  invitedById: true,
+  status: true,
+  expiresAt: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
 @Injectable()
 export class InvitationService {
+  private readonly logger = new Logger(InvitationService.name);
+
   constructor(
     private prisma: PrismaService,
-    private jwtService: JwtService,
+    private authService: AuthService,
+    private mailService: MailService,
   ) {}
 
-  async createInvitation(
-    organizationId: string,
-    invitedById: string,
-    dto: CreateInvitationDto,
-  ) {
-    const existingMember = await this.prisma.user.findFirst({
-      where: { email: dto.email.toLowerCase(), organizationId },
-    });
+  async createInvitation(organizationId: string, inviter: JwtPayload, dto: CreateInvitationDto) {
+    if (dto.role === UserRole.OWNER && inviter.role !== UserRole.OWNER) {
+      throw new ForbiddenException('Only an owner can invite another owner');
+    }
+
+    const email = dto.email.toLowerCase();
+    const existingMember = await this.prisma.user.findFirst({ where: { email, organizationId } });
     if (existingMember) {
       throw new ConflictException('User is already a member of this organization');
     }
 
     const token = randomBytes(24).toString('hex');
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-    return this.prisma.organizationInvitation.create({
+    const invitation = await this.prisma.organizationInvitation.create({
       data: {
         organizationId,
-        email: dto.email.toLowerCase(),
+        email,
         role: dto.role,
         token,
-        invitedById,
-        expiresAt,
+        invitedById: inviter.sub,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         status: InvitationStatus.PENDING,
       },
+      select: PUBLIC_FIELDS,
     });
+
+    try {
+      await this.mailService.send(
+        email,
+        'You are invited to Three Bugs Workspace',
+        `You are invited to join an organization on Three Bugs Workspace.\n\nOpen this link within 7 days:\n${env.FRONTEND_URL}/invite?token=${token}\n`,
+      );
+    } catch (err: any) {
+      // Nobody can use an invitation whose email was not sent.
+      this.logger.error(`Invitation email failed: ${err.message}`);
+      await this.prisma.organizationInvitation.delete({ where: { id: invitation.id } });
+      throw new ServiceUnavailableException('The invitation email could not be sent. Please try again.');
+    }
+
+    return invitation;
   }
 
   async listInvitations(organizationId: string) {
     return this.prisma.organizationInvitation.findMany({
       where: { organizationId, status: InvitationStatus.PENDING },
       orderBy: { createdAt: 'desc' },
+      select: PUBLIC_FIELDS,
     });
   }
 
@@ -64,96 +101,73 @@ export class InvitationService {
     return this.prisma.organizationInvitation.update({
       where: { id: invitationId },
       data: { status: InvitationStatus.REVOKED },
+      select: PUBLIC_FIELDS,
     });
   }
 
-  async acceptInvitation(dto: AcceptInvitationDto) {
-    const invitation = await this.prisma.organizationInvitation.findUnique({
-      where: { token: dto.token },
-      include: { organization: { include: { workspaces: true } } },
-    });
-
-    if (
-      !invitation ||
-      invitation.status !== InvitationStatus.PENDING ||
-      invitation.expiresAt < new Date()
-    ) {
-      throw new BadRequestException('Invitation is invalid, expired, or already used');
-    }
-
+  /** For people without an account: creates it. */
+  async acceptInvitation(dto: AcceptInvitationDto): Promise<AuthTokenResult> {
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const workspaceId = invitation.organization.workspaces[0]?.id || null;
 
-    let user = await this.prisma.user.findUnique({
-      where: { email: invitation.email },
+    const user = await this.prisma.$transaction(async (tx) => {
+      const { email, role, organizationId, workspaceId } = await this.claimInvitation(tx, dto.token);
+      if (await tx.user.findUnique({ where: { email } })) {
+        throw new ConflictException('You already have an account. Log in, then join the organization.');
+      }
+      return tx.user.create({
+        data: { email, name: dto.name, passwordHash, role, organizationId, workspaceId, emailVerifiedAt: new Date() },
+      });
     });
 
-    if (!user) {
-      user = await this.prisma.user.create({
-        data: {
-          email: invitation.email,
-          name: dto.name,
-          passwordHash,
-          role: invitation.role,
-          organizationId: invitation.organizationId,
-          workspaceId,
-        },
-      });
-    } else {
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          organizationId: invitation.organizationId,
-          workspaceId,
-          role: invitation.role,
-        },
-      });
-    }
+    return this.authService.issueTokens(user);
+  }
 
-    await this.prisma.organizationInvitation.update({
-      where: { id: invitation.id },
+  /** For people with an account: moves them, and only if they are logged in as the invited person. */
+  async joinOrganization(userId: string, token: string): Promise<AuthTokenResult> {
+    const user = await this.prisma.$transaction(async (tx) => {
+      const { email, role, organizationId, workspaceId } = await this.claimInvitation(tx, token);
+      const current = await tx.user.findUnique({ where: { id: userId } });
+      if (current?.email !== email) {
+        throw new ForbiddenException('This invitation is for a different email address');
+      }
+      await this.assertOrganizationNotAbandoned(tx, current);
+      return tx.user.update({
+        where: { id: userId },
+        data: { role, organizationId, workspaceId, emailVerifiedAt: current.emailVerifiedAt ?? new Date() },
+      });
+    });
+
+    return this.authService.issueTokens(user);
+  }
+
+  private async claimInvitation(tx: Prisma.TransactionClient, token: string) {
+    // The conditional update makes the token single-use when two requests arrive together.
+    const { count } = await tx.organizationInvitation.updateMany({
+      where: { token, status: InvitationStatus.PENDING, expiresAt: { gt: new Date() } },
       data: { status: InvitationStatus.ACCEPTED },
     });
-
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role as unknown as UserRole,
-      organizationId: user.organizationId,
-      workspaceId: user.workspaceId,
-    };
-
-    const accessToken = this.jwtService.sign(payload, {
-      secret: process.env.JWT_SECRET || 'super-secret-key-change-in-production',
-      expiresIn: '15m',
+    if (count === 0) {
+      throw new BadRequestException('Invitation is invalid, expired, or already used');
+    }
+    const { email, role, organizationId, organization } = await tx.organizationInvitation.findUniqueOrThrow({
+      where: { token },
+      include: { organization: { include: { workspaces: true } } },
     });
+    return { email, role, organizationId, workspaceId: organization.workspaces[0]?.id || null };
+  }
 
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: process.env.JWT_REFRESH_SECRET || 'super-secret-refresh-key-change-in-production',
-      expiresIn: '7d',
-    });
+  /** A user belongs to one organization, so its last owner leaving would lock everyone out of its projects. */
+  private async assertOrganizationNotAbandoned(
+    tx: Prisma.TransactionClient,
+    user: { id: string; role: string; organizationId: string | null },
+  ) {
+    const { id, role, organizationId } = user;
+    if (role !== UserRole.OWNER || !organizationId) return;
 
-    const tokenHash = await bcrypt.hash(refreshToken, 10);
-    await this.prisma.refreshToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    });
-
-    return {
-      accessToken,
-      refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role as unknown as UserRole,
-        organizationId: user.organizationId,
-        workspaceId: user.workspaceId,
-        createdAt: user.createdAt,
-      },
-    };
+    const others = { organizationId, id: { not: id } };
+    if (await tx.user.count({ where: { ...others, role: UserRole.OWNER } })) return;
+    if ((await tx.user.count({ where: others })) || (await tx.project.count({ where: { organizationId } }))) {
+      throw new ConflictException('You are the only owner of your organization. Add another owner before you leave it.');
+    }
   }
 }
