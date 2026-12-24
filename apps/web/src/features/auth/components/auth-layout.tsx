@@ -1,6 +1,6 @@
 import React from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
+import { Logo } from '@/components/logo';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -13,7 +13,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
     <div className="swiss-grid flex min-h-screen flex-col p-4 sm:p-6">
       <header className="mx-auto w-full max-w-7xl">
         <Link href="/" className="inline-flex items-center gap-2 font-bold">
-          <Image src="/logo.svg" alt="" width={42} height={28} />
+          <Logo className="h-7 w-10 shrink-0" />
           Three Bugs Workspace
         </Link>
       </header>
