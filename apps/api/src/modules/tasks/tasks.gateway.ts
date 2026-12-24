@@ -6,14 +6,18 @@ import {
   OnGatewayDisconnect,
   ConnectedSocket,
   MessageBody,
+  WsException,
 } from '@nestjs/websockets';
 import { Logger } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
-import { TaskDto, TaskStatus, UserPresence } from '@threebugs/types';
+import { JwtPayload, TaskDto, TaskStatus, UserPresence } from '@threebugs/types';
+import { allowedOrigins } from '../../core/env';
+import { PrismaService } from '../../core/prisma/prisma.service';
 
 @WebSocketGateway({
   cors: {
-    origin: true,
+    origin: allowedOrigins,
     credentials: true,
   },
   namespace: '/kanban',
@@ -26,7 +30,21 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // Map of projectId -> Map of socketId -> UserPresence
   private readonly roomPresence = new Map<string, Map<string, UserPresence>>();
 
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  // shortcut: access is checked on connect and on join, so an open socket outlives a logout.
+  // Disconnect the user's sockets on logout when that matters.
   handleConnection(client: Socket) {
+    const token = /(?:^|;\s*)access_token=([^;]+)/.exec(client.handshake.headers.cookie ?? '')?.[1];
+    try {
+      client.data.user = this.jwtService.verify<JwtPayload>(token ?? '');
+    } catch {
+      client.disconnect(true);
+      return;
+    }
     this.logger.log(`WebSocket client connected: ${client.id}`);
   }
 
@@ -36,29 +54,39 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('join_project')
-  handleJoinProject(
+  async handleJoinProject(
     @ConnectedSocket() client: Socket,
-    @MessageBody() payload: { projectId: string; user?: { id: string; name: string; email: string; avatarUrl?: string } },
+    @MessageBody() payload: { projectId: string },
   ) {
+    const { sub, organizationId } = (client.data.user ?? {}) as Partial<JwtPayload>;
+    if (!sub || !organizationId || typeof payload?.projectId !== 'string') {
+      throw new WsException('Project not found');
+    }
+    const [project, user] = await Promise.all([
+      this.prisma.project.findFirst({ where: { id: payload.projectId, organizationId }, select: { id: true } }),
+      this.prisma.user.findUnique({ where: { id: sub } }),
+    ]);
+    if (!project || !user) {
+      throw new WsException('Project not found');
+    }
+    // The client may have left while the queries ran.
+    if (!client.connected) return;
+
     const room = `project:${payload.projectId}`;
     client.join(room);
     this.logger.log(`Client ${client.id} joined room ${room}`);
 
-    if (payload.user) {
-      if (!this.roomPresence.has(payload.projectId)) {
-        this.roomPresence.set(payload.projectId, new Map());
-      }
-      const projectUsers = this.roomPresence.get(payload.projectId)!;
-      projectUsers.set(client.id, {
-        userId: payload.user.id,
-        name: payload.user.name,
-        email: payload.user.email,
-        avatarUrl: payload.user.avatarUrl,
-        joinedAt: new Date(),
-      });
-
-      this.broadcastPresence(payload.projectId);
+    if (!this.roomPresence.has(payload.projectId)) {
+      this.roomPresence.set(payload.projectId, new Map());
     }
+    this.roomPresence.get(payload.projectId)!.set(client.id, {
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      avatarUrl: user.avatarUrl,
+      joinedAt: new Date(),
+    });
+    this.broadcastPresence(payload.projectId);
   }
 
   @SubscribeMessage('leave_project')
@@ -70,8 +98,7 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client.leave(room);
     this.logger.log(`Client ${client.id} left room ${room}`);
 
-    if (this.roomPresence.has(payload.projectId)) {
-      this.roomPresence.get(payload.projectId)!.delete(client.id);
+    if (this.roomPresence.get(payload.projectId)?.delete(client.id)) {
       this.broadcastPresence(payload.projectId);
     }
   }
