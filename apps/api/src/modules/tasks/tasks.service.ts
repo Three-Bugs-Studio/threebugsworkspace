@@ -38,7 +38,14 @@ export class TasksService {
   /**
    * Creates a new task in a project with position ordering and dependencies
    */
-  async createTask(orgId: string, workspaceId: string, projectId: string, creatorId: string, dto: CreateTaskDto) {
+  async createTask(orgId: string, projectId: string, creatorId: string, dto: CreateTaskDto) {
+    const project = await this.prisma.project.findFirst({ where: { id: projectId, organizationId: orgId } });
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+    const dependsOnTaskIds = [...new Set(dto.dependsOnTaskIds)];
+    await this.assertTasksInProject(dependsOnTaskIds, projectId);
+
     const status = dto.status || TaskStatus.TODO;
     const priority = dto.priority || TaskPriority.MEDIUM;
 
@@ -59,7 +66,7 @@ export class TasksService {
         priority,
         position,
         organizationId: orgId,
-        workspaceId,
+        workspaceId: project.workspaceId,
         projectId,
         assigneeId: dto.assigneeId || null,
         creatorId,
@@ -67,13 +74,11 @@ export class TasksService {
       },
     });
 
-    if (dto.dependsOnTaskIds && dto.dependsOnTaskIds.length > 0) {
-      for (const depId of dto.dependsOnTaskIds) {
-        await this.dependencyService.assertNoCircularDependency(task.id, depId);
-        await this.prisma.taskDependency.create({
-          data: { taskId: task.id, dependsOnTaskId: depId },
-        });
-      }
+    for (const depId of dependsOnTaskIds) {
+      await this.dependencyService.assertNoCircularDependency(task.id, depId);
+      await this.prisma.taskDependency.create({
+        data: { taskId: task.id, dependsOnTaskId: depId },
+      });
     }
 
     const fullTask = await this.getTaskById(task.id, orgId);
@@ -125,6 +130,7 @@ export class TasksService {
       throw new NotFoundException('Task not found');
     }
 
+    await this.assertTasksInProject([dependsOnTaskId], task.projectId);
     await this.dependencyService.assertNoCircularDependency(taskId, dependsOnTaskId);
 
     await this.prisma.taskDependency.create({
@@ -198,6 +204,14 @@ export class TasksService {
     await this.prisma.task.delete({ where: { id: taskId } });
     this.tasksGateway.emitTaskDeleted(existing.projectId, taskId);
     return { message: 'Task deleted successfully' };
+  }
+
+  /** A dependency returns the other task in full, so it must not point outside the project. */
+  private async assertTasksInProject(taskIds: string[], projectId: string) {
+    const found = await this.prisma.task.count({ where: { id: { in: taskIds }, projectId } });
+    if (found !== taskIds.length) {
+      throw new NotFoundException('Dependency task not found in this project');
+    }
   }
 
   private async getTaskById(taskId: string, orgId: string): Promise<TaskDto> {
