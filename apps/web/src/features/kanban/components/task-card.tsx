@@ -1,6 +1,9 @@
+'use client';
+
 import React from 'react';
 import { TaskDto, TaskPriority, TaskStatus } from '@threebugs/types';
 import { cn } from '@threebugs/ui';
+import { useFormats } from '@/features/auth';
 import { LabelChip } from './label-chip';
 
 export const PRIORITY_LABELS: Record<TaskPriority, string> = {
@@ -21,6 +24,7 @@ type TaskCardData = Pick<TaskDto, 'title' | 'description' | 'status' | 'priority
   Partial<Pick<TaskDto, 'labels' | 'assignee' | 'isInternal'>>;
 
 export const TaskCard: React.FC<{ task: TaskCardData }> = ({ task }) => {
+  const formats = useFormats();
   const openDependencies =
     task.dependencies?.filter(
       (dep) => dep.dependsOnTask && dep.dependsOnTask.status !== TaskStatus.DONE,
@@ -50,11 +54,7 @@ export const TaskCard: React.FC<{ task: TaskCardData }> = ({ task }) => {
         {task.isInternal && <span className="text-purple-300">Internal</span>}
         {isBlocked && <span className="text-amber-300">Blocked by {openDependencies}</span>}
         {task.dueDate && (
-          // A due date is a day, not a moment, so it must not shift with the viewer's time zone.
-          <span>
-            Due{' '}
-            {new Date(task.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
-          </span>
+          <span>Due {formats.day(task.dueDate)}</span>
         )}
         {task.assignee && <span className="min-w-0 truncate">{task.assignee.name}</span>}
       </div>
