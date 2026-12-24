@@ -38,7 +38,7 @@ export function TaskComments({ projectId, taskId, people }: TaskCommentsProps) {
         {comments?.map((comment) => (
           <li key={comment.id} className="border-l-2 border-line pl-3">
             <p className="mb-1 text-xs text-text-muted">
-              <span className="font-medium text-text-light">{comment.author.name}</span>{' '}
+              <span className="font-medium text-text-light">{comment.author?.name ?? `${comment.githubAuthor} on GitHub`}</span>{' '}
               {formats.dateTime(comment.createdAt)}
               {comment.editedAt && !comment.deletedAt && ' (edited)'}
             </p>
@@ -56,12 +56,12 @@ export function TaskComments({ projectId, taskId, people }: TaskCommentsProps) {
               <>
                 <Markdown>{comment.body}</Markdown>
                 <div className="-ml-3 mt-1 flex">
-                  {comment.author.id === me?.id && (
+                  {comment.author && comment.author.id === me?.id && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => setEditingId(comment.id)}>
                       Edit
                     </Button>
                   )}
-                  {(comment.author.id === me?.id || isAdmin) && (
+                  {(comment.author?.id === me?.id || isAdmin) && (
                     <Button
                       type="button"
                       variant="ghost"
