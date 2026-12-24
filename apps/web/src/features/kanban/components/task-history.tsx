@@ -3,7 +3,7 @@
 import React from 'react';
 import { TaskActivityDto, TaskPriority } from '@threebugs/types';
 import { ErrorMessage } from '@threebugs/ui';
-import { formatDateTime } from '@threebugs/utils';
+import { useFormats } from '@/features/auth';
 import { COLUMNS } from '../columns';
 import { useTaskActivity } from '../hooks/use-tasks';
 import { PRIORITY_LABELS } from './task-card';
@@ -24,6 +24,7 @@ const describe = ({ field, from, to }: TaskActivityDto) => {
 };
 
 export function TaskHistory({ projectId, taskId }: { projectId: string; taskId: string }) {
+  const formats = useFormats();
   const { data: activity, error, refetch } = useTaskActivity(projectId, taskId);
 
   return (
@@ -38,7 +39,7 @@ export function TaskHistory({ projectId, taskId }: { projectId: string; taskId: 
               <span className="font-mono text-xs uppercase text-text-muted">System</span>
             )}{' '}
             {describe(entry)}
-            <span className="block text-xs text-text-muted">{formatDateTime(entry.createdAt)}</span>
+            <span className="block text-xs text-text-muted">{formats.dateTime(entry.createdAt)}</span>
           </li>
         ))}
       </ul>
