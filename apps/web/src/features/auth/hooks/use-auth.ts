@@ -1,0 +1,49 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { UserRole } from '@threebugs/types';
+import { api } from '@/lib/api';
+
+export function useMe() {
+  return useQuery({ queryKey: ['me'], queryFn: api.auth.me, staleTime: 5 * 60 * 1000 });
+}
+
+/** Clients may look at projects and tasks but not change them. The API enforces this too. */
+export function useCanEdit() {
+  const { data: me } = useMe();
+  return Boolean(me && me.role !== UserRole.CLIENT);
+}
+
+/** Owners and admins invite people and choose what clients see. */
+export function useCanManagePeople() {
+  const { data: me } = useMe();
+  return me?.role === UserRole.OWNER || me?.role === UserRole.ADMIN;
+}
+
+export function useStartSession() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  return ({ user }: Awaited<ReturnType<typeof api.auth.login>>) => {
+    queryClient.removeQueries();
+    queryClient.setQueryData(['me'], user);
+    router.push('/dashboard');
+  };
+}
+
+export function useLogin() {
+  return useMutation({ mutationFn: api.auth.login, onSuccess: useStartSession() });
+}
+
+export function useRegister() {
+  return useMutation({ mutationFn: api.auth.register, onSuccess: useStartSession() });
+}
+
+export function useLogout() {
+  return useMutation({
+    mutationFn: api.auth.logout,
+    // A full page load drops everything the last user had in memory.
+    onSuccess: () => window.location.assign('/login'),
+  });
+}
