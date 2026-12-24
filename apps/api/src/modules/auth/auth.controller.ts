@@ -13,9 +13,11 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import { Response, Request } from 'express';
+import { env } from '../../core/env';
 import { AuthService } from './auth.service';
+import { clearAuthCookies, setAuthCookies } from './auth-cookies';
 import { RegisterDto, LoginDto, RefreshTokenDto } from './dto';
-import { Public, CurrentUser } from './decorators';
+import { Public, CurrentUser, ThrottleAuth } from './decorators';
 import { AuthTokenResult } from './types';
 
 @ApiTags('Auth & Security')
@@ -24,6 +26,7 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   @Public()
+  @ThrottleAuth()
   @Post('register')
   @ApiOperation({ summary: 'Register new user and default workspace' })
   @ApiResponse({ status: 201, description: 'User successfully created' })
@@ -32,11 +35,12 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<Omit<AuthTokenResult, 'refreshToken'>> {
     const result = await this.authService.register(dto);
-    this.setAuthCookies(res, result.accessToken, result.refreshToken);
+    setAuthCookies(res, result);
     return { accessToken: result.accessToken, user: result.user };
   }
 
   @Public()
+  @ThrottleAuth()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate user credentials' })
@@ -46,7 +50,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<Omit<AuthTokenResult, 'refreshToken'>> {
     const result = await this.authService.login(dto);
-    this.setAuthCookies(res, result.accessToken, result.refreshToken);
+    setAuthCookies(res, result);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -64,7 +68,7 @@ export class AuthController {
       throw new UnauthorizedException('Refresh token missing');
     }
     const result = await this.authService.refreshToken(refreshToken);
-    this.setAuthCookies(res, result.accessToken, result.refreshToken);
+    setAuthCookies(res, result);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -79,7 +83,7 @@ export class AuthController {
     if (userId) {
       await this.authService.logout(userId);
     }
-    this.clearAuthCookies(res);
+    clearAuthCookies(res);
     return { message: 'Logged out successfully' };
   }
 
@@ -107,9 +111,8 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const result = await this.authService.validateOAuthUser(req.user);
-    this.setAuthCookies(res, result.accessToken, result.refreshToken);
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/dashboard?token=${result.accessToken}`);
+    setAuthCookies(res, result);
+    return res.redirect(`${env.FRONTEND_URL}/dashboard`);
   }
 
   @Public()
@@ -129,29 +132,7 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const result = await this.authService.validateOAuthUser(req.user);
-    this.setAuthCookies(res, result.accessToken, result.refreshToken);
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/dashboard?token=${result.accessToken}`);
-  }
-
-  private setAuthCookies(res: Response, accessToken: string, refreshToken: string) {
-    const isProduction = process.env.NODE_ENV === 'production';
-    res.cookie('access_token', accessToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      maxAge: 15 * 60 * 1000,
-    });
-    res.cookie('refresh_token', refreshToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-  }
-
-  private clearAuthCookies(res: Response) {
-    res.clearCookie('access_token');
-    res.clearCookie('refresh_token');
+    setAuthCookies(res, result);
+    return res.redirect(`${env.FRONTEND_URL}/dashboard`);
   }
 }
