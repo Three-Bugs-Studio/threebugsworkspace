@@ -1,11 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { TaskDto, TaskPriority, TaskStatus } from '@threebugs/types';
+import { TaskDto, TaskPriority, TaskStatus, UserRole } from '@threebugs/types';
 import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { COLUMNS } from '../columns';
-import { TaskFormValues, useDeleteTask, useSaveTask } from '../hooks/use-tasks';
+import { TaskFormValues, useDeleteTask, useCreateTask, useLabels, useProjectPeople, useUpdateTask } from '../hooks/use-tasks';
+import { LabelChip } from './label-chip';
 import { PRIORITY_LABELS } from './task-card';
+import { TaskComments } from './task-comments';
+import { TaskHistory } from './task-history';
 
 interface TaskDialogProps {
   projectId: string;
@@ -17,27 +20,58 @@ interface TaskDialogProps {
 }
 
 export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskDialogProps) {
-  const save = useSaveTask(projectId, task?.id);
+  const create = useCreateTask(projectId);
+  const update = useUpdateTask(projectId, task?.id ?? '');
+  const save = task ? update : create;
   const remove = useDeleteTask(projectId);
-  const [values, setValues] = useState<TaskFormValues>({
+  const [initial] = useState<TaskFormValues>({
     title: task?.title ?? '',
     description: task?.description ?? '',
     status,
     priority: task?.priority ?? TaskPriority.MEDIUM,
     dueDate: task?.dueDate ? String(task.dueDate).slice(0, 10) : '',
+    assigneeId: task?.assigneeId ?? '',
+    isInternal: task?.isInternal ?? false,
+    labelIds: task?.labels?.map(({ id }) => id) ?? [],
   });
+  const [values, setValues] = useState(initial);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const { data: people = [], error: peopleError } = useProjectPeople(projectId);
+  const { data: labels = task?.labels ?? [], error: labelsError } = useLabels(!readOnly);
+  const team = people.filter(({ role }) => role !== UserRole.CLIENT);
+  // Until the list is there, the select still needs an option for the current person.
+  const assignees = task?.assignee && people.length === 0 ? [task.assignee] : team;
   const isBusy = save.isPending || remove.isPending;
 
-  const bind = (name: keyof TaskFormValues) => ({
+  const bind = (name: Exclude<keyof TaskFormValues, 'isInternal' | 'labelIds'>) => ({
     value: values[name],
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       setValues((current) => ({ ...current, [name]: event.target.value })),
     className: inputStyles,
   });
 
+  const toggleLabel = (id: string) =>
+    setValues((current) => ({
+      ...current,
+      labelIds: current.labelIds.includes(id)
+        ? current.labelIds.filter((labelId) => labelId !== id)
+        : [...current.labelIds, id],
+    }));
+
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    save.mutate({ ...values, title: values.title.trim() }, { onSuccess: onClose });
+    // Someone may have deleted a label while this was open.
+    const labelIds = values.labelIds.filter((id) => labels.some((label) => label.id === id));
+    const next = { ...values, title: values.title.trim(), labelIds };
+    if (!task) {
+      create.mutate(next, { onSuccess: onClose });
+      return;
+    }
+    // Only what was changed here, so that a change somebody else made in the meantime stays.
+    const changes = Object.entries(next).filter(
+      ([name, value]) => String(value) !== String(initial[name as keyof TaskFormValues]),
+    );
+    update.mutate(Object.fromEntries(changes), { onSuccess: onClose });
   };
 
   const handleDelete = () => {
@@ -47,7 +81,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
   };
 
   return (
-    <Dialog title={readOnly ? 'Task' : task ? 'Edit task' : 'New task'} onClose={onClose}>
+    <Dialog title={readOnly ? 'Task' : task ? 'Edit task' : 'New task'} onClose={onClose} isWide={Boolean(task)}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={readOnly} className="space-y-4">
           <Field label="Title">
@@ -76,11 +110,49 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
               </select>
             </Field>
           </div>
-          <Field label="Due date">
-            <input type="date" {...bind('dueDate')} />
-          </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Assigned to">
+              <select {...bind('assigneeId')}>
+                <option value="">Nobody</option>
+                {assignees.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Due date">
+              <input type="date" {...bind('dueDate')} />
+            </Field>
+          </div>
+          {!readOnly && labels.length > 0 && (
+            <div role="group" aria-label="Labels" className="flex flex-wrap gap-x-4 gap-y-2">
+              {labels.map((label) => (
+                <label key={label.id} className="flex max-w-full cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={values.labelIds.includes(label.id)}
+                    onChange={() => toggleLabel(label.id)}
+                    className="accent-brand-orange"
+                  />
+                  <LabelChip label={label} />
+                </label>
+              ))}
+            </div>
+          )}
+          {!readOnly && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={values.isInternal}
+                onChange={(event) => setValues((current) => ({ ...current, isInternal: event.target.checked }))}
+                className="accent-brand-orange"
+              />
+              Internal: hide this task from clients
+            </label>
+          )}
         </fieldset>
-        <ErrorMessage error={save.error ?? remove.error} />
+        <ErrorMessage error={save.error ?? remove.error ?? peopleError ?? labelsError} />
         <div className="flex flex-wrap justify-end gap-3">
           {task && !readOnly && (
             <Button type="button" variant="danger" disabled={isBusy} onClick={handleDelete} className="mr-auto">
@@ -97,6 +169,15 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
           )}
         </div>
       </form>
+      {task && (
+        <div className="mt-6 space-y-6 border-t border-line pt-6">
+          <TaskComments projectId={projectId} taskId={task.id} people={task.isInternal ? team : people} />
+          <details onToggle={(event) => setIsHistoryOpen(event.currentTarget.open)}>
+            <summary className="mb-4 cursor-pointer font-semibold">History</summary>
+            {isHistoryOpen && <TaskHistory projectId={projectId} taskId={task.id} />}
+          </details>
+        </div>
+      )}
     </Dialog>
   );
 }
