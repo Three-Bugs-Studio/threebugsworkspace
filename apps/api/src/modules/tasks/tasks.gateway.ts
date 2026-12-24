@@ -12,10 +12,11 @@ import { Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
-import { JwtPayload, TaskDto, TaskStatus, UserPresence, UserRole } from '@threebugs/types';
+import { JwtPayload, UserPresence, UserRole } from '@threebugs/types';
 import { allowedOrigins } from '../../core/env';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { visibleProjects } from '../../core/prisma/visible-projects';
+import { NOTIFICATION_CREATED } from '../notifications/notifications.service';
 import { toTenant } from '../workspace/decorators/tenant.decorator';
 import { MEMBER_ACCESS_CHANGED } from '../workspace/members.service';
 
@@ -46,6 +47,7 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       client.data.user = this.jwtService.verify<JwtPayload>(token ?? '');
       client.join(`user:${client.data.user.sub}`);
+      client.emit('ready');
     } catch {
       client.disconnect(true);
       return;
@@ -120,20 +122,14 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  emitTaskCreated(projectId: string, task: TaskDto) {
-    this.server.to(`project:${projectId}`).emit('task:created', task);
+  /** Tells the board to reload. It sends no content, because clients on the same board may not see every task. */
+  emitTasksChanged(projectId: string) {
+    this.server.to(`project:${projectId}`).emit('tasks:changed');
   }
 
-  emitTaskUpdated(projectId: string, task: TaskDto) {
-    this.server.to(`project:${projectId}`).emit('task:updated', task);
-  }
-
-  emitTaskMoved(projectId: string, payload: { taskId: string; status: TaskStatus; position: number; updatedBy: string }) {
-    this.server.to(`project:${projectId}`).emit('task:moved', payload);
-  }
-
-  emitTaskDeleted(projectId: string, taskId: string) {
-    this.server.to(`project:${projectId}`).emit('task:deleted', { taskId });
+  @OnEvent(NOTIFICATION_CREATED)
+  handleNotificationCreated(userId: string) {
+    this.server.to(`user:${userId}`).emit('notification');
   }
 
   private broadcastPresence(projectId: string) {
