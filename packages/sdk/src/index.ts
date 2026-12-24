@@ -5,6 +5,9 @@ import type {
   CreateInvitationInput,
   CreateProjectInput,
   CreateTaskInput,
+  CreateTicketInput,
+  IdeaDto,
+  IdeaStatus,
   InvitationPreviewDto,
   LabelDto,
   MoveTaskInput,
@@ -13,16 +16,22 @@ import type {
   OrganizationMemberDto,
   OrganizationSettingsDto,
   PaginatedResponse,
+  PersonDto,
   ProfileDto,
   ProjectDto,
   ProjectPersonDto,
   TaskActivityDto,
   TaskCommentDto,
   TaskDto,
+  TicketDetailDto,
+  TicketDto,
+  TicketFilter,
+  TicketMessageDto,
   UpdateProfileInput,
   UpdateProjectInput,
   UpdateTaskInput,
   UpdateMemberInput,
+  UpdateTicketInput,
 } from '@threebugs/types';
 
 export class ApiError extends Error {
@@ -60,10 +69,10 @@ export class ThreeBugsClient {
         // The session lives in HttpOnly cookies, which browsers leave out of cross-origin calls by default.
         credentials: 'include',
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type': body instanceof Blob ? body.type : 'application/json',
           ...(this.token && { Authorization: `Bearer ${this.token}` }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
       });
     } catch {
       throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
@@ -112,6 +121,8 @@ export class ThreeBugsClient {
   };
 
   public organization = {
+    /** Everyone who is not a client. */
+    team: () => this.request<PersonDto[]>('/organizations/team'),
     updateSettings: (data: Partial<OrganizationSettingsDto>) =>
       this.request<OrganizationSettingsDto>('/organizations/settings', 'PATCH', data),
   };
@@ -190,6 +201,26 @@ export class ThreeBugsClient {
   public notifications = {
     list: (cursor?: string) => this.request<NotificationPageDto>(`/notifications?${toQuery({ cursor })}`),
     markRead: (id: string) => this.request<void>(`/notifications/${id}/read`, 'POST'),
+  };
+
+  public tickets = {
+    list: (filter: TicketFilter) => this.request<TicketDto[]>(`/tickets?${toQuery(filter)}`),
+    get: (id: string) => this.request<TicketDetailDto>(`/tickets/${id}`),
+    create: (data: CreateTicketInput) => this.request<TicketDto>('/tickets', 'POST', data),
+    update: (id: string, data: UpdateTicketInput) => this.request<void>(`/tickets/${id}`, 'PATCH', data),
+    reply: (id: string, body: string) =>
+      this.request<TicketMessageDto>(`/tickets/${id}/messages`, 'POST', { body }),
+    /** A JPEG. */
+    addScreenshot: (id: string, image: Blob) => this.request<void>(`/tickets/${id}/screenshot`, 'PUT', image),
+  };
+
+  public ideas = {
+    list: (search?: string) => this.request<IdeaDto[]>(`/ideas?${toQuery({ search })}`),
+    create: (data: { title: string; description?: string }) => this.request<IdeaDto>('/ideas', 'POST', data),
+    setStatus: (id: string, status: IdeaStatus) => this.request<void>(`/ideas/${id}`, 'PATCH', { status }),
+    delete: (id: string) => this.request<void>(`/ideas/${id}`, 'DELETE'),
+    vote: (id: string) => this.request<void>(`/ideas/${id}/vote`, 'PUT'),
+    unvote: (id: string) => this.request<void>(`/ideas/${id}/vote`, 'DELETE'),
   };
 
   public auditLogs = {
