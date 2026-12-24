@@ -58,26 +58,35 @@ enum TaskPriority {
 }
 
 model Organization {
-  id            String                   @id @default(uuid())
-  name          String
-  slug          String                   @unique
+  id                   String                   @id @default(uuid())
+  name                 String
+  slug                 String                   @unique
   /// How dates, numbers and money look for everyone in the organization.
-  locale        String                   @default("en-US")
-  currency      String                   @default("USD")
+  locale               String                   @default("en-US")
+  currency             String                   @default("USD")
   /// Empty: everyone sees the time zone of their own device.
-  timezone      String?
+  timezone             String?
   /// 0 is Sunday, 1 is Monday.
-  weekStartsOn  Int                      @default(1)
-  createdAt     DateTime                 @default(now())
-  updatedAt     DateTime                 @updatedAt
-  workspaces    Workspace[]
-  projects      Project[]
-  invitations   OrganizationInvitation[]
-  customDomains CustomDomain[]
-  attachments   Attachment[]
-  labels        Label[]
-  tickets       Ticket[]
-  ideas         Idea[]
+  weekStartsOn         Int                      @default(1)
+  stripeCustomerId     String?                  @unique
+  stripeSubscriptionId String?
+  /// As Stripe calls it, such as active or past_due. Empty: never subscribed.
+  subscriptionStatus   String?
+  /// True after a failed payment: only the billing page works.
+  isSuspended          Boolean                  @default(false)
+  seatReports          SeatReport[]
+  slackConnection      SlackConnection?
+  ssoConnection        SsoConnection?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  workspaces           Workspace[]
+  projects             Project[]
+  invitations          OrganizationInvitation[]
+  customDomains        CustomDomain[]
+  attachments          Attachment[]
+  labels               Label[]
+  tickets              Ticket[]
+  ideas                Idea[]
 
   @@map("tb_organizations")
 }
@@ -164,36 +173,41 @@ model AccountToken {
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
-  tokenHash String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  isRevoked Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String    @id @default(uuid())
+  tokenHash     String    @unique
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt     DateTime
+  isRevoked     Boolean   @default(false)
+  /// Set for a company login: refreshing does not go beyond it.
+  sessionEndsAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([userId])
   @@map("tb_refresh_tokens")
 }
 
 model Project {
-  id             String          @id @default(uuid())
+  id             String              @id @default(uuid())
   name           String
-  slug           String          @unique
+  slug           String              @unique
   description    String?
-  status         ProjectStatus   @default(ACTIVE)
+  status         ProjectStatus       @default(ACTIVE)
   organizationId String
   workspaceId    String
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspace      Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   tasks          Task[]
   clients        ProjectClient[]
   recurringTasks RecurringTask[]
   chatMessages   ChatMessage[]
   tickets        Ticket[]
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  connections    ProjectConnection[]
+  /// The next task gets this number plus one.
+  lastTaskNumber Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
   @@index([organizationId, createdAt])
   @@index([workspaceId])
@@ -270,6 +284,8 @@ model Attachment {
 
 model Task {
   id             String           @id @default(uuid())
+  /// Counts up in each project. Commits mention it as TASK-12.
+  number         Int
   title          String
   description    String?
   status         TaskStatus       @default(TODO)
@@ -299,6 +315,9 @@ model Task {
   activities     TaskActivity[]
   notifications  Notification[]
 
+  githubLinks GithubLink[]
+
+  @@unique([projectId, number])
   @@index([projectId, position])
   @@index([assigneeId])
   @@index([organizationId, completedAt])
@@ -399,18 +418,23 @@ model Label {
 }
 
 model TaskComment {
-  id        String    @id @default(uuid())
-  taskId    String
-  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  authorId  String
-  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  id           String    @id @default(uuid())
+  taskId       String
+  task         Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// Empty when it was written on GitHub.
+  authorId     String?
+  author       User?     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  githubAuthor String?
+  /// The comment on GitHub, so that a repeated delivery does not add it twice.
+  githubId     String?
   /// Markdown.
-  body      String
-  editedAt  DateTime?
+  body         String
+  editedAt     DateTime?
   /// A deleted comment keeps its place in the thread.
-  deletedAt DateTime?
-  createdAt DateTime  @default(now())
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
 
+  @@unique([taskId, githubId])
   @@index([taskId, createdAt])
   @@index([authorId])
   @@map("tb_task_comments")
@@ -427,6 +451,8 @@ model TaskActivity {
   field     String
   from      String?
   to        String?
+  /// Where a commit, pull request or deployment is shown. Clients do not see entries with one.
+  url       String?
   createdAt DateTime @default(now())
 
   @@index([taskId, createdAt])
@@ -577,4 +603,106 @@ model AuditLog {
 
   @@index([organizationId, createdAt])
   @@map("tb_audit_logs")
+}
+
+/// How many people were paid for on a day.
+model SeatReport {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  day            DateTime     @db.Date
+  seats          Int
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, day])
+  @@map("tb_seat_reports")
+}
+
+model SlackConnection {
+  organizationId String       @id
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Encrypted. Whoever has the address can post to the channel.
+  secretUrl      String
+  isActive       Boolean      @default(true)
+  /// In a row. A message that arrives sets it back to 0.
+  failures       Int          @default(0)
+  lastError      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@map("tb_slack_connections")
+}
+
+/// The company login (SAML) of a studio.
+model SsoConnection {
+  organizationId String       @id
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Where the identity provider shows its login page.
+  entryPoint     String
+  issuer         String
+  /// Public. It proves that an answer comes from the identity provider.
+  certificate    String
+  groupAttribute String       @default("groups")
+  /// Empty: the directory makes nobody an admin.
+  adminGroup     String?
+  /// Empty: everyone in the directory may join.
+  memberGroup    String?
+  sessionHours   Int          @default(12)
+  /// The team must use it. Owners can still use their password, so that nobody locks the studio out.
+  isRequired     Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@map("tb_sso_connections")
+}
+
+/// A login that was sent to an identity provider and has not come back yet.
+model SsoRequest {
+  id        String   @id
+  value     String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("tb_sso_requests")
+}
+
+enum ConnectionProvider {
+  GITHUB
+  VERCEL
+  NETLIFY
+}
+
+/// A service that sends events about a project to /hooks/:id.
+model ProjectConnection {
+  id          String             @id @default(uuid())
+  projectId   String
+  project     Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  provider    ConnectionProvider
+  /// Encrypted. Proves that an event comes from the service.
+  secret      String
+  /// GitHub only, such as studio/website.
+  repository  String?
+  /// GitHub only, encrypted. Lets comments go to GitHub.
+  token       String?
+  /// Tasks made from GitHub issues belong to this person.
+  createdById String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@unique([projectId, provider])
+  @@map("tb_project_connections")
+}
+
+/// An issue or pull request that belongs to a task. GitHub counts both with the same numbers.
+model GithubLink {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId String
+  number    Int
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, number])
+  @@index([projectId, number])
+  @@map("tb_github_links")
 }
