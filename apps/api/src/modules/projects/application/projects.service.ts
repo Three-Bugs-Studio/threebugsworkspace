@@ -8,6 +8,8 @@ import { ProjectStatus, PaginatedResponse, TenantContext } from '@threebugs/type
 import { slugify } from '@threebugs/utils';
 import { randomUUID } from 'crypto';
 
+export const PROJECT_COMPLETED = 'project.completed';
+
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -96,12 +98,15 @@ export class ProjectsService {
       }
     }
 
+    const wasCompleted = project.status === ProjectStatus.COMPLETED;
     project.updateDetails(dto.name, dto.description);
     if (dto.status) {
       project.updateStatus(dto.status);
     }
 
-    return this.projectRepository.save(project);
+    const saved = await this.projectRepository.save(project);
+    if (!wasCompleted && saved.status === ProjectStatus.COMPLETED) this.eventBus.emit(PROJECT_COMPLETED, saved);
+    return saved;
   }
 
   async deleteProject(id: string, tenant: TenantContext): Promise<boolean> {
