@@ -11,6 +11,7 @@ import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './mo
 import { WorkspaceModule } from './modules/workspace';
 import { StorageModule } from './modules/storage';
 import { TasksModule } from './modules/tasks';
+import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { TasksModule } from './modules/tasks';
     ProjectsModule,
     StorageModule,
     TasksModule,
+    AuditModule,
   ],
   providers: [
     EventBusService,
