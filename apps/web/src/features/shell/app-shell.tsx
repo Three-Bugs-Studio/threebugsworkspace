@@ -8,7 +8,9 @@ import { ApiError } from '@threebugs/sdk';
 import { Button, buttonStyles, cn, ErrorMessage } from '@threebugs/ui';
 import { Avatar } from '@/components/avatar';
 import { Logo } from '@/components/logo';
-import { useCanManagePeople, useIsOwner, useLogout, useMe } from '@/features/auth';
+import { useCanEdit, useCanManagePeople, useIsOwner, useLogout, useMe } from '@/features/auth';
+// Not from the index: the page in there needs this frame.
+import { useChatRooms } from '@/features/chat/hooks/use-chat';
 import { NotificationBell } from '@/features/notifications';
 
 const LINKS = [
@@ -18,6 +20,8 @@ const LINKS = [
   { href: '/ideas', label: 'Ideas' },
 ] as const;
 
+const CHAT_LINK = { href: '/chat', label: 'Chat' } as const;
+const ANALYTICS_LINK = { href: '/analytics', label: 'Analytics' } as const;
 const PEOPLE_LINK = { href: '/people', label: 'People' } as const;
 const AUDIT_LINK = { href: '/audit', label: 'Audit log' } as const;
 
@@ -29,7 +33,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const logout = useLogout();
   const canManagePeople = useCanManagePeople();
   const isOwner = useIsOwner();
-  const links = [...LINKS, ...(canManagePeople ? [PEOPLE_LINK] : []), ...(isOwner ? [AUDIT_LINK] : [])];
+  const isTeam = useCanEdit();
+  const { data: rooms } = useChatRooms(isTeam);
+  const unread = rooms?.reduce((sum, room) => sum + room.unread, 0) ?? 0;
+  const links = [
+    ...LINKS,
+    ...(isTeam ? [CHAT_LINK, ANALYTICS_LINK] : []),
+    ...(canManagePeople ? [PEOPLE_LINK] : []),
+    ...(isOwner ? [AUDIT_LINK] : []),
+  ];
   const isLoggedOut = error instanceof ApiError && error.status === 401;
 
   useEffect(() => {
@@ -72,6 +84,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               >
                 {label}
+                {href === '/chat' && unread > 0 && (
+                  <span className="ml-1.5 rounded-full bg-brand-orange px-1.5 text-[11px] text-black">
+                    {unread}
+                    <span className="sr-only"> unread</span>
+                  </span>
+                )}
               </Link>
             );
           })}
