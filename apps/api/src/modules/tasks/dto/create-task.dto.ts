@@ -39,6 +39,11 @@ export class CreateTaskDto {
   @ArrayUnique()
   labelIds?: string[];
 
+  @ApiPropertyOptional({ example: '2026-08-10', description: 'First day on the timeline' })
+  @IsOptional()
+  @IsDateString()
+  startDate?: string;
+
   @ApiPropertyOptional({ example: '2026-08-15T00:00:00.000Z', description: 'Task due date' })
   @IsOptional()
   @IsDateString()
