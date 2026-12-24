@@ -13,6 +13,7 @@ export class ProjectsController {
   constructor(private readonly projectsService: ProjectsService) {}
 
   @Post()
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Create a new project' })
   @ApiResponse({ status: 201, description: 'Project created successfully' })
   async create(@Tenant() tenant: TenantContext, @Body() dto: CreateProjectDto) {
@@ -45,6 +46,7 @@ export class ProjectsController {
   }
 
   @Patch(':id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Update project by ID' })
   async update(@Tenant() tenant: TenantContext, @Param('id') id: string, @Body() dto: UpdateProjectDto) {
     return this.projectsService.updateProject(id, tenant.organizationId, dto);
