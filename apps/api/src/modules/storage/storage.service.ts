@@ -75,7 +75,8 @@ export class StorageService {
   /**
    * Generates presigned URLs for uploading multipart chunk parts
    */
-  async getPresignedPartUrls(fileKey: string, uploadId: string, partsCount: number): Promise<PresignedPartUrlDto[]> {
+  async getPresignedPartUrls(orgId: string, fileKey: string, uploadId: string, partsCount: number): Promise<PresignedPartUrlDto[]> {
+    this.assertOwnFileKey(orgId, fileKey);
     const urls: PresignedPartUrlDto[] = [];
 
     for (let partNumber = 1; partNumber <= partsCount; partNumber++) {
@@ -97,6 +98,7 @@ export class StorageService {
    * Completes Cloudflare R2 multipart upload and saves attachment metadata
    */
   async completeMultipartUpload(orgId: string, uploaderId: string, dto: CompleteUploadDto) {
+    this.assertOwnFileKey(orgId, dto.fileKey);
     try {
       const command = new CompleteMultipartUploadCommand({
         Bucket: this.bucketName,
@@ -189,6 +191,12 @@ export class StorageService {
     });
 
     return { message: 'Attachment deleted successfully' };
+  }
+
+  private assertOwnFileKey(orgId: string, fileKey: string) {
+    if (!fileKey.startsWith(`${orgId}/`)) {
+      throw new NotFoundException('Upload not found');
+    }
   }
 
   private async deleteFromR2(fileKey: string) {
