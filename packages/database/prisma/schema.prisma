@@ -97,41 +97,46 @@ model Workspace {
 }
 
 model User {
-  id                  String             @id @default(uuid())
-  email               String             @unique
-  name                String
-  passwordHash        String?
-  avatarUrl           String?
-  provider            String?            @default("local")
-  providerId          String?
+  id                   String             @id @default(uuid())
+  email                String             @unique
+  name                 String
+  passwordHash         String?
+  avatarUrl            String?
+  provider             String?            @default("local")
+  providerId           String?
   /// Set once the owner of the address has proved it. Empty means anyone could have registered it.
-  emailVerifiedAt     DateTime?
-  role                UserRole           @default(MEMBER)
-  organizationId      String?
-  workspaceId         String?
-  refreshTokens       RefreshToken[]
-  clientProjects      ProjectClient[]
-  assignedTasks       Task[]
-  comments            TaskComment[]
-  activities          TaskActivity[]
-  notifications       Notification[]     @relation("NotificationRecipient")
-  causedNotifications Notification[]     @relation("NotificationActor")
-  accountTokens       AccountToken[]
-  tickets             Ticket[]           @relation("TicketAuthor")
-  assignedTickets     Ticket[]           @relation("TicketAssignee")
-  ticketMessages      TicketMessage[]
-  ideas               Idea[]
-  ideaVotes           IdeaVote[]
+  emailVerifiedAt      DateTime?
+  role                 UserRole           @default(MEMBER)
+  organizationId       String?
+  workspaceId          String?
+  refreshTokens        RefreshToken[]
+  clientProjects       ProjectClient[]
+  assignedTasks        Task[]
+  comments             TaskComment[]
+  activities           TaskActivity[]
+  notifications        Notification[]     @relation("NotificationRecipient")
+  causedNotifications  Notification[]     @relation("NotificationActor")
+  accountTokens        AccountToken[]
+  tickets              Ticket[]           @relation("TicketAuthor")
+  assignedTickets      Ticket[]           @relation("TicketAssignee")
+  ticketMessages       TicketMessage[]
+  ideas                Idea[]
+  ideaVotes            IdeaVote[]
+  createdRecurring     RecurringTask[]    @relation("RecurringTaskCreator")
+  assignedRecurring    RecurringTask[]    @relation("RecurringTaskAssignee")
+  sentChatMessages     ChatMessage[]      @relation("ChatAuthor")
+  receivedChatMessages ChatMessage[]      @relation("ChatRecipient")
+  chatReads            ChatRead[]
   /// Sessions from before this moment are over.
-  passwordChangedAt   DateTime?
+  passwordChangedAt    DateTime?
   /// Empty: use the time zone of the organization.
-  timezone            String?
+  timezone             String?
   /// Kinds that do not show up in the bell. Stored as "off", so that a new kind starts switched on.
-  mutedNotifications  NotificationType[] @default([])
+  mutedNotifications   NotificationType[] @default([])
   /// Kinds that are also sent by email. Answers to a ticket are, because clients rarely have the app open.
-  emailNotifications  NotificationType[] @default([TICKET_UPDATED])
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  emailNotifications   NotificationType[] @default([TICKET_UPDATED])
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
   @@unique([provider, providerId])
   @@index([organizationId])
@@ -184,6 +189,8 @@ model Project {
   workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   tasks          Task[]
   clients        ProjectClient[]
+  recurringTasks RecurringTask[]
+  chatMessages   ChatMessage[]
   tickets        Ticket[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
@@ -277,7 +284,12 @@ model Task {
   /// Hidden from clients.
   isInternal     Boolean          @default(false)
   creatorId      String
+  /// The plan: days on the timeline.
+  startDate      DateTime?
   dueDate        DateTime?
+  /// What happened: when work began, and when it was done. Kept by the server.
+  startedAt      DateTime?
+  completedAt    DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   dependencies   TaskDependency[] @relation("TaskDependencies")
@@ -289,7 +301,74 @@ model Task {
 
   @@index([projectId, position])
   @@index([assigneeId])
+  @@index([organizationId, completedAt])
   @@map("tb_tasks")
+}
+
+enum Frequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// Creates the same task again and again.
+model RecurringTask {
+  id             String       @id @default(uuid())
+  organizationId String
+  projectId      String
+  project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creatorId      String
+  creator        User         @relation("RecurringTaskCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  assigneeId     String?
+  assignee       User?        @relation("RecurringTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  title          String
+  description    String?
+  priority       TaskPriority @default(MEDIUM)
+  isInternal     Boolean      @default(false)
+  frequency      Frequency
+  /// Decides the day of the week or month.
+  startOn        DateTime
+  nextRunOn      DateTime
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  @@index([isActive, nextRunOn])
+  @@index([projectId])
+  @@index([creatorId])
+  @@index([assigneeId])
+  @@map("tb_recurring_tasks")
+}
+
+/// Written to a project or to one person, never both. Only the team can chat.
+model ChatMessage {
+  id             String   @id @default(uuid())
+  organizationId String
+  projectId      String?
+  project        Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  recipientId    String?
+  recipient      User?    @relation("ChatRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         User     @relation("ChatAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  body           String
+  createdAt      DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([recipientId, authorId, createdAt])
+  @@index([authorId])
+  @@index([organizationId, createdAt])
+  @@map("tb_chat_messages")
+}
+
+/// Up to which message a person has read a room.
+model ChatRead {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The project, or the other person.
+  roomId String
+  readAt DateTime
+
+  @@id([userId, roomId])
+  @@map("tb_chat_reads")
 }
 
 model TaskDependency {
