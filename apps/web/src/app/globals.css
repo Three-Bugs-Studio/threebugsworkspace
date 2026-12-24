@@ -3,11 +3,39 @@
 @source "../../../../packages/ui/src/**/*.tsx";
 
 :root {
-  color-scheme: dark;
   --bg-dark: #090909;
   --bg-card: #121212;
   --text-light: #F5F5F3;
   --text-muted: #C0C0C5;
+  --line: rgba(255, 255, 255, 0.1);
+  --grid: rgba(255, 255, 255, 0.03);
+  --scrollbar: #262626;
+}
+
+/* The names stay those of the dark theme, which came first. */
+.light {
+  --bg-dark: #F6F6F4;
+  --bg-card: #FFFFFF;
+  --text-light: #141414;
+  --text-muted: #55555C;
+  --line: rgba(0, 0, 0, 0.16);
+  --grid: rgba(0, 0, 0, 0.04);
+  --scrollbar: #BDBDBD;
+  /* The status colors are pastel for a dark page. Text needs darker ones here. */
+  --color-white: #000000;
+  --color-zinc-400: #52525B;
+  --color-zinc-500: #6B6B75;
+  --color-red-300: #B91C1C;
+  --color-red-400: #B91C1C;
+  --color-amber-300: #92400E;
+  --color-blue-300: #1D4ED8;
+  --color-emerald-300: #047857;
+  --color-orange-300: #B84300;
+  --color-purple-300: #7E22CE;
+}
+
+.light .text-brand-orange {
+  color: #B84300;
 }
 
 @theme {
@@ -19,10 +47,10 @@
   --color-bg-card: var(--bg-card);
   --color-text-light: var(--text-light);
   --color-text-muted: var(--text-muted);
-  --color-line: rgba(255, 255, 255, 0.1);
+  --color-line: var(--line);
 }
 
-/* Base resets & dark mode styling */
+/* Base resets */
 html {
   background-color: var(--bg-dark);
   color: var(--text-light);
@@ -51,7 +79,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #262626;
+  background: var(--scrollbar);
   border-radius: 3px;
 }
 
@@ -91,8 +119,8 @@ body {
 /* Custom grid patterns */
 .swiss-grid {
   background-size: 40px 40px;
-  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-                    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px),
+                    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
 }
 
 @keyframes retro-click-press {
