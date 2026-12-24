@@ -46,6 +46,11 @@ export const LoginForm: React.FC = () => {
         <Button type="submit" disabled={login.isPending} className="w-full">
           {login.isPending ? 'Signing in…' : 'Sign in'}
         </Button>
+        <p className="text-center text-sm">
+          <Link href="/forgot-password" className="font-medium text-brand-orange hover:underline">
+            Forgot your password?
+          </Link>
+        </p>
       </form>
 
       <p className="text-center text-sm text-text-muted">
