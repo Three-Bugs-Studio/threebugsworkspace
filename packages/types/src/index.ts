@@ -367,6 +367,79 @@ export interface IdeaDto {
   createdAt: string;
 }
 
+export enum Frequency {
+  DAILY = 'DAILY',
+  WEEKLY = 'WEEKLY',
+  MONTHLY = 'MONTHLY',
+}
+
+export interface RecurringTaskInput {
+  title: string;
+  description?: string;
+  assigneeId?: string;
+  priority?: TaskPriority;
+  isInternal?: boolean;
+  frequency: Frequency;
+  /** The first day, like 2026-01-31. It also decides the day of the week or month. */
+  startOn: string;
+}
+
+export interface RecurringTaskDto {
+  id: string;
+  title: string;
+  frequency: Frequency;
+  assignee?: PersonDto | null;
+  nextRunOn: string;
+  isActive: boolean;
+}
+
+export interface AnalyticsFilter {
+  projectId?: string;
+  memberId?: string;
+  /** Days, like 2026-01-31. */
+  from: string;
+  to: string;
+}
+
+export interface AnalyticsDto {
+  days: {
+    date: string;
+    completed: number;
+    /** Open at the end of the day. Null for a day that has not come yet. */
+    open: number | null;
+    /** What would still be open if every task was done on its due date. */
+    planned: number;
+  }[];
+  completed: number;
+  /** From the start of the work to its end. Null when nothing was measured. */
+  averageCycleDays: number | null;
+}
+
+export type ChatRoomKind = 'projects' | 'people';
+
+export interface ChatRoomDto {
+  kind: ChatRoomKind;
+  /** Of the project or of the other person. */
+  id: string;
+  name: string;
+  unread: number;
+  /** Only for people. */
+  isOnline?: boolean;
+}
+
+export interface ChatMessageDto {
+  id: string;
+  author: PersonDto;
+  body: string;
+  createdAt: string;
+}
+
+export interface ChatPageDto {
+  /** Newest first. */
+  data: ChatMessageDto[];
+  nextCursor?: string;
+}
+
 export interface AuditLogDto {
   id: string;
   actorId: string;
@@ -417,7 +490,11 @@ export interface TaskDto extends BaseEntity {
   isInternal: boolean;
   labels?: LabelDto[];
   creatorId: string;
+  startDate?: Date | null;
   dueDate?: Date | null;
+  /** When work on it really began and ended. */
+  startedAt?: Date | null;
+  completedAt?: Date | null;
   dependencies?: TaskDependencyDto[];
   dependents?: TaskDependencyDto[];
 }
@@ -430,6 +507,7 @@ export interface CreateTaskInput {
   assigneeId?: string;
   isInternal?: boolean;
   labelIds?: string[];
+  startDate?: string;
   dueDate?: string;
   dependsOnTaskIds?: string[];
 }
@@ -442,6 +520,7 @@ export interface UpdateTaskInput {
   assigneeId?: string | null;
   isInternal?: boolean;
   labelIds?: string[];
+  startDate?: string | null;
   dueDate?: string | null;
 }
 
