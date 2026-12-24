@@ -23,6 +23,7 @@ const LINKS = [
 const CHAT_LINK = { href: '/chat', label: 'Chat' } as const;
 const ANALYTICS_LINK = { href: '/analytics', label: 'Analytics' } as const;
 const PEOPLE_LINK = { href: '/people', label: 'People' } as const;
+const BILLING_LINK = { href: '/billing', label: 'Billing' } as const;
 const AUDIT_LINK = { href: '/audit', label: 'Audit log' } as const;
 
 /** The frame around every page that needs a login. */
@@ -34,14 +35,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const canManagePeople = useCanManagePeople();
   const isOwner = useIsOwner();
   const isTeam = useCanEdit();
-  const { data: rooms } = useChatRooms(isTeam);
+  const { data: rooms } = useChatRooms(isTeam && !me?.isSuspended);
   const unread = rooms?.reduce((sum, room) => sum + room.unread, 0) ?? 0;
-  const links = [
-    ...LINKS,
-    ...(isTeam ? [CHAT_LINK, ANALYTICS_LINK] : []),
-    ...(canManagePeople ? [PEOPLE_LINK] : []),
-    ...(isOwner ? [AUDIT_LINK] : []),
-  ];
+  // Without a payment only the page to pay works.
+  const links = me?.isSuspended
+    ? canManagePeople ? [BILLING_LINK] : []
+    : [
+        ...LINKS,
+        ...(isTeam ? [CHAT_LINK, ANALYTICS_LINK] : []),
+        ...(canManagePeople ? [PEOPLE_LINK, BILLING_LINK] : []),
+        ...(isOwner ? [AUDIT_LINK] : []),
+      ];
   const isLoggedOut = error instanceof ApiError && error.status === 401;
 
   useEffect(() => {
@@ -61,6 +65,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
     );
   }
+
+  const isOpen = Boolean(me.organizationId) && !me.isSuspended;
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
@@ -104,8 +110,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {me.organizationId && <NotificationBell />}
-            {me.organizationId && (
+            {isOpen && <NotificationBell />}
+            {isOpen && (
               <Link href="/settings" aria-label="Settings" className={buttonStyles('secondary', 'sm')}>
                 <Settings aria-hidden className="h-4 w-4" />
               </Link>
@@ -125,7 +131,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <main className="swiss-grid min-w-0 p-4 sm:p-8">
-        {me.organizationId ? (
+        {me.isSuspended && !(canManagePeople && pathname.startsWith('/billing')) ? (
+          <div className="max-w-lg space-y-4">
+            <h1 className="text-2xl font-bold">The studio is closed for now</h1>
+            <p className="text-text-muted">
+              The last payment failed. Nothing is deleted, and everything opens again after the payment.
+              {!canManagePeople && ' Please ask an owner of the studio.'}
+            </p>
+            {canManagePeople && (
+              <Link href="/billing" className={buttonStyles()}>
+                Go to billing
+              </Link>
+            )}
+          </div>
+        ) : me.organizationId ? (
           children
         ) : (
           <p className="text-text-muted">
