@@ -20,8 +20,6 @@ export const RegisterForm: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <OAuthButtons />
-
       <form onSubmit={handleSubmit} className="space-y-4">
         <ErrorMessage error={register.error} />
         <Field label="Full name">
@@ -57,6 +55,8 @@ export const RegisterForm: React.FC = () => {
           Create account
         </Button>
       </form>
+
+      <OAuthButtons />
 
       <p className="text-center text-xs text-text-muted">
         By creating an account, also with Google or GitHub, you agree to the{' '}
