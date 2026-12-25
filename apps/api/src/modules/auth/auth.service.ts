@@ -7,7 +7,7 @@ import { RegisterDto, LoginDto } from './dto';
 import { JwtPayload, AuthTokenResult, AuthUserResponse } from './types';
 import { UserRole } from '@threebugs/types';
 
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 @Injectable()
 export class AuthService {
@@ -148,14 +148,6 @@ export class AuthService {
       where: { userId, isRevoked: false },
       data: { isRevoked: true },
     });
-  }
-
-  async getProfile(userId: string): Promise<AuthUserResponse> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) {
-      throw new UnauthorizedException('User profile not found');
-    }
-    return this.mapUserToResponse(user);
   }
 
   async issueTokens(user: {

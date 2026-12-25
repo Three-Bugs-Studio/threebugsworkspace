@@ -3,8 +3,7 @@
 import React, { useState } from 'react';
 import { ProjectPersonDto } from '@threebugs/types';
 import { Button, ErrorMessage } from '@threebugs/ui';
-import { formatDateTime } from '@threebugs/utils';
-import { useCanManagePeople, useMe } from '@/features/auth';
+import { useCanManagePeople, useMe, useFormats } from '@/features/auth';
 import { useDeleteComment, useTaskComments } from '../hooks/use-tasks';
 import { CommentForm } from './comment-form';
 import { Markdown } from './markdown';
@@ -16,6 +15,7 @@ interface TaskCommentsProps {
 }
 
 export function TaskComments({ projectId, taskId, people }: TaskCommentsProps) {
+  const formats = useFormats();
   const { data: me } = useMe();
   const isAdmin = useCanManagePeople();
   const { data: comments, error, refetch } = useTaskComments(projectId, taskId);
@@ -39,7 +39,7 @@ export function TaskComments({ projectId, taskId, people }: TaskCommentsProps) {
           <li key={comment.id} className="border-l-2 border-line pl-3">
             <p className="mb-1 text-xs text-text-muted">
               <span className="font-medium text-text-light">{comment.author.name}</span>{' '}
-              {formatDateTime(comment.createdAt)}
+              {formats.dateTime(comment.createdAt)}
               {comment.editedAt && !comment.deletedAt && ' (edited)'}
             </p>
             {comment.deletedAt ? (

@@ -18,6 +18,7 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { visibleProjects } from '../../core/prisma/visible-projects';
 import { NOTIFICATION_CREATED } from '../notifications/notifications.service';
 import { toTenant } from '../workspace/decorators/tenant.decorator';
+import { isFromBefore } from '../auth/strategies/jwt.strategy';
 import { MEMBER_ACCESS_CHANGED } from '../workspace/members.service';
 
 @WebSocketGateway({
@@ -71,13 +72,13 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: { projectId: string },
   ) {
-    const { sub } = (client.data.user ?? {}) as Partial<JwtPayload>;
+    const { sub, iat = 0 } = (client.data.user ?? {}) as Partial<JwtPayload & { iat: number }>;
     if (!sub || typeof payload?.projectId !== 'string') {
       throw new WsException('Project not found');
     }
     // The token may be older than the last change to this member.
     const user = await this.prisma.user.findUnique({ where: { id: sub } });
-    if (!user?.organizationId) {
+    if (!user?.organizationId || isFromBefore(user.passwordChangedAt, iat)) {
       throw new WsException('Project not found');
     }
     const tenant = toTenant({ ...user, sub, role: user.role as UserRole });

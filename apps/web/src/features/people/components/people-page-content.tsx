@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { OrganizationMemberDto, UserRole } from '@threebugs/types';
 import { Button, ErrorMessage } from '@threebugs/ui';
-import { useMe } from '@/features/auth';
+import { useFormats, useMe } from '@/features/auth';
 import { PageHeader } from '@/features/shell';
 import { useInvitations, useMembers, useRevokeInvitation } from '../hooks/use-people';
 import { ROLE_LABELS } from '../roles';
@@ -14,6 +14,7 @@ const rowStyles = 'flex flex-wrap items-center gap-x-4 gap-y-2 p-4';
 const countProjects = (count: number) => `${count} ${count === 1 ? 'project' : 'projects'}`;
 
 export function PeoplePageContent() {
+  const formats = useFormats();
   const { data: me } = useMe();
   const members = useMembers();
   const invitations = useInvitations();
@@ -77,7 +78,7 @@ export function PeoplePageContent() {
                     <p className="truncate text-sm font-medium">{invitation.email}</p>
                     <p className="text-xs text-text-muted">
                       {expiresAt < new Date() ? 'Expired on' : 'Open until'}{' '}
-                      {expiresAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      {formats.date(expiresAt)}
                     </p>
                   </div>
                   <span className="font-mono text-xs text-text-muted">

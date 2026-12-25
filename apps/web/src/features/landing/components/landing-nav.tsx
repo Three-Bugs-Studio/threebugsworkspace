@@ -1,7 +1,7 @@
 import React from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { buttonStyles } from '@threebugs/ui';
+import { Logo } from '@/components/logo';
 
 const LINKS = [
   { href: '#studios', label: 'For studios' },
@@ -14,7 +14,7 @@ export function LandingNav() {
     <header className="sticky top-0 z-50 border-b border-line bg-bg-dark">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2 whitespace-nowrap font-bold">
-          <Image src="/logo.svg" alt="" width={42} height={28} />
+          <Logo className="h-7 w-10 shrink-0" />
           <span>
             Three Bugs<span className="hidden sm:inline"> Workspace</span>
           </span>

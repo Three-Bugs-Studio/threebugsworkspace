@@ -11,12 +11,15 @@ import type {
   NotificationPageDto,
   OrganizationInvitationDto,
   OrganizationMemberDto,
+  OrganizationSettingsDto,
   PaginatedResponse,
+  ProfileDto,
   ProjectDto,
   ProjectPersonDto,
   TaskActivityDto,
   TaskCommentDto,
   TaskDto,
+  UpdateProfileInput,
   UpdateProjectInput,
   UpdateTaskInput,
   UpdateMemberInput,
@@ -97,7 +100,20 @@ export class ThreeBugsClient {
     login: (data: { email: string; password: string }) =>
       this.request<{ user: AuthUserResponse }>('/auth/login', 'POST', data),
     logout: () => this.request<{ message: string }>('/auth/logout', 'POST'),
-    me: () => this.request<AuthUserResponse>('/auth/me'),
+    me: () => this.request<ProfileDto>('/auth/me'),
+    updateMe: (data: UpdateProfileInput) => this.request<ProfileDto>('/auth/me', 'PATCH', data),
+    /** Sends a link to the new address. The address changes when it is opened. */
+    changeEmail: (data: { email: string; password?: string }) => this.request<void>('/auth/me/email', 'POST', data),
+    confirmEmail: (token: string) =>
+      this.request<{ user: AuthUserResponse }>('/auth/confirm-email', 'POST', { token }),
+    forgotPassword: (email: string) => this.request<void>('/auth/forgot-password', 'POST', { email }),
+    resetPassword: (data: { token: string; password: string }) =>
+      this.request<{ user: AuthUserResponse }>('/auth/reset-password', 'POST', data),
+  };
+
+  public organization = {
+    updateSettings: (data: Partial<OrganizationSettingsDto>) =>
+      this.request<OrganizationSettingsDto>('/organizations/settings', 'PATCH', data),
   };
 
   public members = {

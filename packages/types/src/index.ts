@@ -106,6 +106,31 @@ export interface AuthUserResponse {
   createdAt: Date;
 }
 
+/** How dates, numbers and money look for everyone in the organization. */
+export interface OrganizationSettingsDto {
+  locale: string;
+  currency: string;
+  /** Empty: everyone sees the time zone of their own device. */
+  timezone: string | null;
+  /** 0 is Sunday, 1 is Monday. */
+  weekStartsOn: number;
+}
+
+export const LOCALES = ['en-US', 'en-GB', 'vi-VN', 'de-DE', 'fr-FR', 'ja-JP'] as const;
+
+/** The logged-in user with their own settings. */
+export interface ProfileDto extends AuthUserResponse {
+  timezone: string | null;
+  hasPassword: boolean;
+  mutedNotifications: NotificationType[];
+  emailNotifications: NotificationType[];
+  organization: OrganizationSettingsDto | null;
+}
+
+export type UpdateProfileInput = Partial<
+  Pick<ProfileDto, 'name' | 'avatarUrl' | 'timezone' | 'mutedNotifications' | 'emailNotifications'>
+>;
+
 export interface TenantContext {
   organizationId: string;
   workspaceId?: string | null;

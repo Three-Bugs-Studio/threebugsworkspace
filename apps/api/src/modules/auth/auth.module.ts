@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { EventBusService } from '../../core/event-bus/event-bus.service';
+import { MailService } from '../../core/mail/mail.service';
+import { AccountService } from './account.service';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy, GoogleStrategy, GithubStrategy } from './strategies';
@@ -18,6 +21,9 @@ import { env } from '../../core/env';
   controllers: [AuthController],
   providers: [
     AuthService,
+    AccountService,
+    MailService,
+    EventBusService,
     JwtStrategy,
     GoogleStrategy,
     GithubStrategy,

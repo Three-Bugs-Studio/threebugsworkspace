@@ -12,10 +12,11 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Response } from 'express';
+import { PrismaService } from '../../core/prisma/prisma.service';
 import { InvitationService } from './invitation.service';
 import { MembersService } from './members.service';
 import { CustomDomainService } from './custom-domain.service';
-import { CreateInvitationDto, CreateDomainDto, AcceptInvitationDto, JoinOrganizationDto, UpdateMemberDto } from './dto';
+import { CreateInvitationDto, CreateDomainDto, AcceptInvitationDto, JoinOrganizationDto, UpdateMemberDto, UpdateSettingsDto } from './dto';
 import { Tenant } from './decorators';
 import { Roles, Public, CurrentUser, ThrottleAuth } from '../auth/decorators';
 import { setAuthCookies } from '../auth/auth-cookies';
@@ -29,7 +30,19 @@ export class WorkspaceController {
     private invitationService: InvitationService,
     private membersService: MembersService,
     private customDomainService: CustomDomainService,
+    private prisma: PrismaService,
   ) {}
+
+  @Patch('settings')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Change how dates, numbers and money look for the organization' })
+  async updateSettings(@Tenant() tenant: TenantContext, @Body() dto: UpdateSettingsDto) {
+    return this.prisma.organization.update({
+      where: { id: tenant.organizationId },
+      data: { ...dto },
+      select: { locale: true, currency: true, timezone: true, weekStartsOn: true },
+    });
+  }
 
   @Get('members')
   @Roles(UserRole.OWNER, UserRole.ADMIN)

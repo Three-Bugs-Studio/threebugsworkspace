@@ -1,10 +1,14 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import { ProjectDto } from '@threebugs/types';
-import { formatDate } from '@threebugs/utils';
+import { useFormats } from '@/features/auth';
 import { StatusBadge } from './status-badge';
 
 export function ProjectCard({ project }: { project: ProjectDto }) {
+  const formats = useFormats();
+
   return (
     <Link
       href={`/projects/${project.id}`}
@@ -18,7 +22,7 @@ export function ProjectCard({ project }: { project: ProjectDto }) {
         {project.description || 'No description'}
       </p>
       <p className="mt-auto border-t border-line pt-3 font-mono text-xs text-text-muted">
-        Created {formatDate(project.createdAt)}
+        Created {formats.date(project.createdAt)}
       </p>
     </Link>
   );

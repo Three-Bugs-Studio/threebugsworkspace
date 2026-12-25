@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { AuditLogDto } from '@threebugs/types';
 import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
-import { formatDateTime } from '@threebugs/utils';
+import { useFormats } from '@/features/auth';
 import { useMembers } from '@/features/people';
 import { PageHeader } from '@/features/shell';
 import { useAuditLogs, useExportAuditLogs } from '../hooks/use-audit-logs';
@@ -50,6 +50,7 @@ function Changes({ changes }: Pick<AuditLogDto, 'changes'>) {
 }
 
 export function AuditPageContent() {
+  const formats = useFormats();
   const [values, setValues] = useState(EMPTY);
   const filter = {
     from: startOfDay(values.from),
@@ -121,7 +122,7 @@ export function AuditPageContent() {
                     <span className="font-medium">{describeAction(entry.action)}</span>{' '}
                     <span className="text-text-muted">by {entry.actorEmail}</span>
                   </p>
-                  <p className="text-xs text-text-muted">{formatDateTime(entry.createdAt)}</p>
+                  <p className="text-xs text-text-muted">{formats.dateTime(entry.createdAt)}</p>
                 </div>
                 <p className="mt-1 break-all font-mono text-[11px] text-text-muted">
                   {entry.method} {entry.path} {entry.ip && `from ${entry.ip}`}

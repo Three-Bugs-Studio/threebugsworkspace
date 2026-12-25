@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { Settings } from 'lucide-react';
 import { ApiError } from '@threebugs/sdk';
-import { Button, cn, ErrorMessage } from '@threebugs/ui';
+import { Button, buttonStyles, cn, ErrorMessage } from '@threebugs/ui';
+import { Avatar } from '@/components/avatar';
+import { Logo } from '@/components/logo';
 import { useCanManagePeople, useIsOwner, useLogout, useMe } from '@/features/auth';
 import { NotificationBell } from '@/features/notifications';
 
@@ -50,8 +52,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-bg-card p-4 md:sticky md:top-0 md:h-screen md:flex-col md:items-stretch md:gap-6 md:border-b-0 md:border-r">
         <Link href="/dashboard" className="flex items-center gap-2 font-bold">
-          <Image src="/logo.svg" alt="" width={39} height={26} />
-          Three Bugs
+          <Logo className="h-7 w-10 shrink-0" />
+          <span className="sr-only sm:not-sr-only">Three Bugs</span>
         </Link>
 
         <nav aria-label="Main" className="order-last flex w-full justify-between overflow-x-auto md:order-none md:justify-start md:gap-1 md:flex-col">
@@ -74,12 +76,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="ml-auto flex min-w-0 items-center gap-3 md:ml-0 md:mt-auto md:block md:space-y-3">
-          <div className="hidden min-w-0 sm:block">
-            <p className="truncate text-sm font-medium">{me.name}</p>
-            <p className="truncate text-xs text-text-muted">{me.email}</p>
+          <div className="hidden min-w-0 items-center gap-2 sm:flex">
+            <Avatar name={me.name} url={me.avatarUrl} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{me.name}</p>
+              <p className="truncate text-xs text-text-muted">{me.email}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {me.organizationId && <NotificationBell />}
+            {me.organizationId && (
+              <Link href="/settings" aria-label="Settings" className={buttonStyles('secondary', 'sm')}>
+                <Settings aria-hidden className="h-4 w-4" />
+              </Link>
+            )}
             <Button
               type="button"
               variant="secondary"

@@ -1,6 +1,6 @@
-const SECRET = /password|token|secret|hash/i;
+const SECRET = /password|token|secret|hash|avatar/i;
 
-/** What changed between two versions of a record, as { field: { from, to } }. Secrets are left out. */
+/** What changed between two versions of a record, as { field: { from, to } }. Secrets and pictures are left out. */
 export function auditChanges(before: object | null, after: object | null) {
   // Through JSON, so that dates and lists compare by value.
   const [from, to] = [before, after].map((row) => JSON.parse(JSON.stringify(row ?? {})) as Record<string, unknown>);
