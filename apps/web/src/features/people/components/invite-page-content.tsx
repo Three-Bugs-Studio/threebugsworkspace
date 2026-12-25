@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { InvitationPreviewDto, UserRole } from '@threebugs/types';
-import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { PasswordInput } from '@/components/password-input';
+import { Button, ErrorMessage, Field, inputStyles, Loading } from '@threebugs/ui';
 import { AuthLayout, useMe, useStartSession } from '@/features/auth';
 import { api } from '@/lib/api';
 
@@ -20,7 +21,7 @@ export function InvitePageContent({ token }: { token: string }) {
   if (invitation.isPending || me.isPending) {
     return (
       <AuthLayout title="Your invite" subtitle="One moment…">
-        <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>
+        <Loading />
       </AuthLayout>
     );
   }
@@ -87,15 +88,13 @@ function AcceptForm({ token, invitation: { email, hasAccount }, isLoggedIn }: Ac
         </Field>
       )}
       {!isLoggedIn && (
-        <Field label={hasAccount ? 'Password' : 'Choose a password (at least 8 characters)'}>
-          <input
-            type="password"
+        <Field label={hasAccount ? 'Password' : 'Choose a password'} hint={hasAccount ? undefined : 'At least 8 characters.'}>
+          <PasswordInput
             required
             minLength={hasAccount ? undefined : 8}
             autoComplete={hasAccount ? 'current-password' : 'new-password'}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className={inputStyles}
           />
         </Field>
       )}
