@@ -41,8 +41,8 @@ export function ResetPasswordForm({ token }: { token: string }) {
           onChange={(event) => setPassword(event.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={reset.isPending} className="w-full">
-        {reset.isPending ? 'Saving…' : 'Save password'}
+      <Button type="submit" isLoading={reset.isPending} className="w-full">
+        Save password
       </Button>
       <p className="text-center text-sm">
         <Link href="/forgot-password" className="inline-block py-2 font-medium text-brand-orange hover:underline">
