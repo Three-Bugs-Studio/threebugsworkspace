@@ -23,6 +23,9 @@ export const envSchema = z.object({
   MAIL_FROM: z.string().default('Three Bugs Workspace <no-reply@localhost>'),
   // Without it the API docs are off in production.
   API_DOCS_PASSWORD: z.string().min(12, 'API_DOCS_PASSWORD must have at least 12 characters').optional(),
+  // The header with the address of the visitor, such as cf-connecting-ip. Only behind a proxy that always sets it
+  // itself: otherwise anyone can send it and get around the limits.
+  CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
   THROTTLE_TTL: z.string().transform(Number).default('60'),
   THROTTLE_LIMIT: z.string().transform(Number).default('100'),
   THROTTLE_AUTH_LIMIT: z.string().transform(Number).default('5'),
