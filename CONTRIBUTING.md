@@ -6,7 +6,7 @@ We welcome contributions from open-source developers, solution architects, and e
 
 1. Fork the repository.
 2. Create a feature branch: `git checkout -b feat/my-new-feature`.
-3. Follow the coding guidelines defined in [`engineeringrule.md`](file:///d:/3bspace/engineeringrule.md) and [`DEVELOPMENT.md`](file:///d:/3bspace/DEVELOPMENT.md).
+3. Follow the coding guidelines defined in [`engineeringrule.md`](engineeringrule.md) and [`DEVELOPMENT.md`](DEVELOPMENT.md).
 4. Ensure all tests and lints pass:
    ```bash
    pnpm run lint
