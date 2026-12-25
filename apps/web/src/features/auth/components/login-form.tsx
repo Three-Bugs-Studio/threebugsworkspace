@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { PasswordInput } from '@/components/password-input';
 import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { useLogin } from '../hooks/use-auth';
 import { OAuthButtons } from './oauth-buttons';
@@ -17,7 +18,7 @@ export const LoginForm: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <OAuthButtons />
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -34,20 +35,18 @@ export const LoginForm: React.FC = () => {
           />
         </Field>
         <Field label="Password">
-          <input
-            type="password"
+          <PasswordInput
             required
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className={inputStyles}
           />
         </Field>
         <Button type="submit" disabled={login.isPending} className="w-full">
           {login.isPending ? 'Signing in…' : 'Sign in'}
         </Button>
         <p className="text-center text-sm">
-          <Link href="/forgot-password" className="font-medium text-brand-orange hover:underline">
+          <Link href="/forgot-password" className="inline-block py-2 font-medium text-brand-orange hover:underline">
             Forgot your password?
           </Link>
         </p>
@@ -55,7 +54,7 @@ export const LoginForm: React.FC = () => {
 
       <p className="text-center text-sm text-text-muted">
         Don&apos;t have an account?{' '}
-        <Link href="/register" className="font-medium text-brand-orange hover:underline">
+        <Link href="/register" className="inline-block py-2 font-medium text-brand-orange hover:underline">
           Create account
         </Link>
       </p>
