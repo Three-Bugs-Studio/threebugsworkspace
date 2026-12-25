@@ -93,16 +93,27 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke active session and clear authentication cookies' })
+  @ApiOperation({ summary: 'End this session and clear authentication cookies' })
   async logout(
     @CurrentUser('sub') userId: string,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ message: string }> {
-    if (userId) {
-      await this.authService.logout(userId);
+    const refreshToken = req.cookies?.['refresh_token'];
+    if (refreshToken) {
+      await this.authService.logout(userId, refreshToken);
     }
     clearAuthCookies(res);
     return { message: 'Logged out successfully' };
+  }
+
+  @Post('logout-everywhere')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'End every session of the account, this one included' })
+  async logoutEverywhere(@CurrentUser('sub') userId: string, @Res({ passthrough: true }) res: Response) {
+    await this.accountService.endSessions(userId);
+    clearAuthCookies(res);
   }
 
   @Get('me')

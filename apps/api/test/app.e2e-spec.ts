@@ -1637,10 +1637,27 @@ describe('API', () => {
       expect((await refresh(bob.cookie)).status).toBe(401);
 
       const second = toSession(first);
-      expect((await call('POST', '/auth/logout', { as: second })).status).toBe(200);
+      expect((await call('POST', '/auth/logout', { as: second, headers: { cookie: second.cookie } })).status).toBe(200);
       const third = toSession(await login());
       expect((await refresh(second.cookie)).status).toBe(401);
       expect((await refresh(third.cookie)).status).toBe(200);
+    });
+
+    it('ends only this session on logout, and all of them on request', async () => {
+      const phone = toSession(await login());
+      const computer = toSession(await login());
+      expect((await call('POST', '/auth/logout', { as: phone, headers: { cookie: phone.cookie } })).status).toBe(200);
+      expect((await refresh(phone.cookie)).status).toBe(401);
+      const stillIn = toSession(await refresh(computer.cookie));
+      const tablet = toSession(await login());
+
+      // An access token from the first minute of this test run, still valid by its own date.
+      expect((await call('GET', '/auth/me', { as: bob })).status).toBe(200);
+      expect((await call('POST', '/auth/logout-everywhere', { as: stillIn })).status).toBe(204);
+      expect((await call('GET', '/auth/me', { as: bob })).status).toBe(401);
+      expect((await refresh(stillIn.cookie)).status).toBe(401);
+      expect((await refresh(tablet.cookie)).status).toBe(401);
+      expect((await login()).status).toBe(200);
     });
 
     it('rejects an OAuth callback that this browser did not start', async () => {

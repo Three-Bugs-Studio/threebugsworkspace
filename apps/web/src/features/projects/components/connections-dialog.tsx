@@ -97,6 +97,7 @@ function Connection({ projectId, provider, connection }: ConnectionProps) {
               <input
                 required
                 value={repository}
+                data-saved={connection?.repository ?? undefined}
                 placeholder="studio/website"
                 onChange={(event) => setRepository(event.target.value)}
                 className={inputStyles}

@@ -37,6 +37,25 @@ test('requests that fail together share one refresh, then succeed', async () => 
   assert.equal(calls.filter((path) => path === '/auth/refresh').length, 1);
 });
 
+test('two tabs take turns, so none uses a refresh token that the other has used', async () => {
+  // Like the cookies of one browser: a refresh token works once and brings the next one.
+  let token = 1;
+  let isIn = false;
+  const refreshes = [];
+  globalThis.fetch = async (url) => {
+    if (!url.endsWith('/auth/refresh')) return isIn ? json(200, {}) : json(401, { message: 'Unauthorized' });
+    const sent = token;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const isFresh = sent === token;
+    refreshes.push(isFresh);
+    if (isFresh) token++;
+    isIn = isFresh;
+    return json(isFresh ? 200 : 401, {});
+  };
+  await Promise.all([client().auth.me(), client().auth.me()]);
+  assert.deepEqual(refreshes, [true, true]);
+});
+
 test('an ended session fails once instead of looping', async () => {
   const calls = expiredSession(false);
   await assert.rejects(client().auth.me(), { status: 401, message: 'Unauthorized' });

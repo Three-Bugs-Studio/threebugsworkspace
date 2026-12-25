@@ -143,9 +143,10 @@ export class AuthService {
     return this.issueTokens(stored.user, stored.sessionEndsAt);
   }
 
-  async logout(userId: string): Promise<void> {
+  /** Ends one session. The others of this person go on. */
+  async logout(userId: string, refreshToken: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({
-      where: { userId, isRevoked: false },
+      where: { userId, tokenHash: hashToken(refreshToken) },
       data: { isRevoked: true },
     });
   }

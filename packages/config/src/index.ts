@@ -47,9 +47,6 @@ export const envSchema = z.object({
   STRIPE_API_URL: z.string().default('https://api.stripe.com'),
   SLACK_WEBHOOK_ORIGIN: z.string().default('https://hooks.slack.com'),
   GITHUB_API_URL: z.string().default('https://api.github.com'),
-  // Malware Scanning
-  VIRUSTOTAL_API_KEY: z.string().optional(),
-  ENABLE_MALWARE_SCANNING: z.string().transform((val) => val === 'true').default('true'),
   S3_ENDPOINT: z.string().optional(),
   S3_BUCKET: z.string().default('three-bugs-attachments'),
   S3_REGION: z.string().default('auto'),

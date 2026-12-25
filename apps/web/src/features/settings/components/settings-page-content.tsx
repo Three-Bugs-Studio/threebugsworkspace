@@ -6,6 +6,7 @@ import { PageHeader } from '@/features/shell';
 import { EmailSection } from './email-section';
 import { NotificationSection } from './notification-section';
 import { ProfileSection } from './profile-section';
+import { SessionsSection } from './sessions-section';
 import { SlackSection } from './slack-section';
 import { SsoSection } from './sso-section';
 import { StudioSection } from './studio-section';
@@ -27,6 +28,7 @@ export function SettingsPageContent() {
         <EmailSection me={me} />
         <div className="space-y-6">
           <ThemeSection />
+          <SessionsSection />
           {canManageStudio && me.organization && <StudioSection settings={me.organization} />}
           {canManageStudio && <SlackSection />}
         </div>

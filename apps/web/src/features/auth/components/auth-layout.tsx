@@ -25,6 +25,15 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
           {children}
         </div>
       </main>
+
+      <footer className="flex justify-center gap-6 text-sm text-text-muted">
+        <Link href="/privacy" className="rounded-md py-2.5 hover:text-text-light">
+          Privacy
+        </Link>
+        <Link href="/terms" className="rounded-md py-2.5 hover:text-text-light">
+          Terms
+        </Link>
+      </footer>
     </div>
   );
 };

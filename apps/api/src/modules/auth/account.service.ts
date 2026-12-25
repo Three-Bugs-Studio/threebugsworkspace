@@ -136,6 +136,15 @@ export class AccountService {
     );
   }
 
+  /** For a lost device: also ends sessions whose access token has not expired yet. */
+  async endSessions(userId: string) {
+    await this.prisma.$transaction([
+      this.prisma.refreshToken.deleteMany({ where: { userId } }),
+      this.prisma.user.update({ where: { id: userId }, data: { passwordChangedAt: new Date() } }),
+    ]);
+    this.eventBus.emit(MEMBER_ACCESS_CHANGED, userId);
+  }
+
   /** Ends every open session, because somebody else may know the old password. */
   async resetPassword({ token, password }: ResetPasswordDto) {
     const passwordHash = await bcrypt.hash(password, 10);

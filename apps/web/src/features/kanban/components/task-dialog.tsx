@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { TaskDto, TaskPriority, TaskStatus, UserRole } from '@threebugs/types';
-import { Button, checkboxStyles, confirm, Dialog, ErrorMessage, Field, inputStyles, toast } from '@threebugs/ui';
+import { Button, checkboxStyles, closeDialog, confirm, Dialog, ErrorMessage, Field, inputStyles, toast } from '@threebugs/ui';
 import { COLUMNS } from '../columns';
 import {
   TaskFormValues,
@@ -202,7 +202,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
               Delete
             </Button>
           )}
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" onClick={closeDialog}>
             {readOnly ? 'Close' : 'Cancel'}
           </Button>
           {!readOnly && (

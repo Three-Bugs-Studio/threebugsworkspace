@@ -1,13 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { StorageService } from './storage.service';
-import { MalwareScannerService } from './malware-scanner.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { ScanStatus } from '@threebugs/types';
 
-describe('Storage & Malware Scanner Services', () => {
+describe('StorageService', () => {
   let storageService: StorageService;
-  let malwareScannerService: MalwareScannerService;
   let prismaService: any;
   let configService: any;
 
@@ -16,7 +14,6 @@ describe('Storage & Malware Scanner Services', () => {
       attachment: {
         create: jest.fn(),
         findUnique: jest.fn(),
-        update: jest.fn(),
         delete: jest.fn(),
       },
       project: { count: jest.fn() },
@@ -36,19 +33,16 @@ describe('Storage & Malware Scanner Services', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StorageService,
-        MalwareScannerService,
         { provide: PrismaService, useValue: prismaService },
         { provide: ConfigService, useValue: configService },
       ],
     }).compile();
 
     storageService = module.get<StorageService>(StorageService);
-    malwareScannerService = module.get<MalwareScannerService>(MalwareScannerService);
   });
 
   it('should be defined', () => {
     expect(storageService).toBeDefined();
-    expect(malwareScannerService).toBeDefined();
   });
 
   it('should give a client only the files of a project shared with them', async () => {
@@ -70,45 +64,14 @@ describe('Storage & Malware Scanner Services', () => {
     });
   });
 
-  describe('MalwareScannerService', () => {
-    it('should flag dangerous executable extensions as INFECTED', async () => {
-      prismaService.attachment.findUnique.mockResolvedValue({
-        id: 'att-1',
-        filename: 'malware_script.exe',
-        fileKey: 'org-1/2026/8/malware_script.exe',
-        mimeType: 'application/octet-stream',
-      });
-
-      prismaService.attachment.update.mockImplementation((args: any) => ({
-        id: 'att-1',
-        scanStatus: args.data.scanStatus,
-        scanResult: args.data.scanResult,
-      }));
-
-      const mockDeleteR2 = jest.fn().mockResolvedValue(undefined);
-
-      const status = await malwareScannerService.scanAttachment('att-1', mockDeleteR2);
-
-      expect(status).toBe(ScanStatus.INFECTED);
-      expect(mockDeleteR2).toHaveBeenCalledWith('org-1/2026/8/malware_script.exe');
-    });
-
-    it('should mark clean document files as CLEAN', async () => {
-      prismaService.attachment.findUnique.mockResolvedValue({
-        id: 'att-2',
-        filename: 'design_spec.pdf',
-        fileKey: 'org-1/2026/8/design_spec.pdf',
-        mimeType: 'application/pdf',
-      });
-
-      prismaService.attachment.update.mockImplementation((args: any) => ({
-        id: 'att-2',
-        scanStatus: args.data.scanStatus,
-      }));
-
-      const status = await malwareScannerService.scanAttachment('att-2');
-
-      expect(status).toBe(ScanStatus.CLEAN);
-    });
+  it('should refuse programs, whatever their name in capitals or their key says', async () => {
+    const upload = { fileKey: 'org-1/file.pdf', uploadId: 'u-1', parts: [], sizeBytes: 1 };
+    const program = { filename: 'invoice.pdf.EXE', mimeType: 'application/pdf' };
+    const script = { filename: 'notes.txt', mimeType: 'application/x-sh' };
+    for (const file of [program, script]) {
+      await expect(storageService.initiateMultipartUpload('org-1', 'user-1', { ...file, sizeBytes: 1 })).rejects.toThrow('Programs');
+      await expect(storageService.completeMultipartUpload('org-1', 'user-1', { ...upload, ...file })).rejects.toThrow('Programs');
+    }
+    expect(prismaService.attachment.create).not.toHaveBeenCalled();
   });
 });
