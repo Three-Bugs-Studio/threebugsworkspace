@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Frequency, RecurringTaskDto, UserRole } from '@threebugs/types';
 import { dayIn } from '@threebugs/utils';
-import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, checkboxStyles, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { useFormats, useMe } from '@/features/auth';
 import {
   useCreateRecurringTask,
@@ -65,7 +65,7 @@ export function RecurringDialog({ projectId, onClose }: { projectId: string; onC
         <ul className="divide-y divide-line">
           {templates?.map((template) => (
             <li key={template.id} className="flex flex-wrap items-center gap-3 py-3">
-              <div className="min-w-0 flex-1 basis-48">
+              <div className="min-w-0 flex-1 basis-full sm:basis-48">
                 <p className="break-words text-sm font-medium">{template.title}</p>
                 <p className="text-xs text-text-muted">
                   {[
@@ -135,12 +135,12 @@ export function RecurringDialog({ projectId, onClose }: { projectId: string; onC
               </select>
             </Field>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm sm:min-h-9">
             <input
               type="checkbox"
               checked={values.isInternal}
               onChange={(event) => setValues((current) => ({ ...current, isInternal: event.target.checked }))}
-              className="accent-brand-orange"
+              className={checkboxStyles}
             />
             Internal: hide these tasks from clients
           </label>
