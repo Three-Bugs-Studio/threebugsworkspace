@@ -1,16 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Button, EmptyState, ErrorMessage } from '@threebugs/ui';
+import { Button, ErrorMessage } from '@threebugs/ui';
 import { useProjects } from '../hooks/use-projects';
+import { NoProjects } from './no-projects';
 import { ProjectCard } from './project-card';
 
-interface ProjectListProps {
-  limit: number;
-  showPages?: boolean;
-}
-
-export function ProjectList({ limit, showPages = false }: ProjectListProps) {
+export function ProjectList({ limit }: { limit: number }) {
   const [page, setPage] = useState(1);
   const { data, error, isPending, refetch } = useProjects({ page, limit });
 
@@ -30,7 +26,7 @@ export function ProjectList({ limit, showPages = false }: ProjectListProps) {
   }
 
   if (data.meta.total === 0) {
-    return <EmptyState title="No projects yet" text="A project holds the tasks, files and people of one job. New ones appear here." />;
+    return <NoProjects />;
   }
 
   return (
@@ -41,7 +37,7 @@ export function ProjectList({ limit, showPages = false }: ProjectListProps) {
         ))}
       </div>
 
-      {showPages && data.meta.totalPages > 1 && (
+      {data.meta.totalPages > 1 && (
         <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-4">
           <Button
             type="button"
