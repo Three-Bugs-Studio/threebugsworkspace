@@ -23,7 +23,7 @@ export function SlackSection() {
         <p role="status" className="text-sm text-emerald-300">Connected. New messages go to your channel.</p>
       )}
       {connection && !connection.isActive && (
-        <div role="alert" className="space-y-3 border border-red-500/40 p-3 text-sm text-red-400">
+        <div role="alert" className="space-y-3 rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <p>Switched off after three failures in a row ({connection.lastError}).</p>
           <Button type="button" size="sm" variant="secondary" disabled={isBusy} onClick={() => save.mutate(undefined)}>
             Try again
