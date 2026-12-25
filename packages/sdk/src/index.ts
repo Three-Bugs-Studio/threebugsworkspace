@@ -21,6 +21,7 @@ import type {
   AuditLogPageDto,
   AuthUserResponse,
   CreateInvitationInput,
+  DashboardDto,
   CreateProjectInput,
   CreateTaskInput,
   CreateTicketInput,
@@ -225,6 +226,8 @@ export class ThreeBugsClient {
     delete: (projectId: string, id: string) =>
       this.request<void>(`/projects/${projectId}/recurring-tasks/${id}`, 'DELETE'),
   };
+
+  public dashboard = () => this.request<DashboardDto>('/dashboard');
 
   public analytics = (filter: AnalyticsFilter) => this.request<AnalyticsDto>(`/analytics?${toQuery(filter)}`);
 
