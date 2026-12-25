@@ -157,6 +157,7 @@ The end-to-end tests need a throwaway database. [DEVELOPMENT.md](DEVELOPMENT.md#
 ### Guides
 
 - [DEVELOPMENT.md](DEVELOPMENT.md): setup details, naming and commit rules
+- [DEPLOYMENT.md](DEPLOYMENT.md): put it online for free, step by step
 - [ARCHITECTURE.md](ARCHITECTURE.md): the design ideas behind the system
 - [engineeringrule.md](engineeringrule.md): the code rules
 
