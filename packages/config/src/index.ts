@@ -38,13 +38,15 @@ export const envSchema = z.object({
   R2_ENDPOINT: z.string().optional(),
   R2_REGION: z.string().default('auto'),
   MAX_FILE_SIZE_BYTES: z.string().transform(Number).default('52428800'), // 50MB
-  // Billing. All three or none: without them billing is off and nobody is suspended.
-  STRIPE_SECRET_KEY: z.string().optional(),
-  STRIPE_WEBHOOK_SECRET: z.string().optional(),
-  // The price of one seat.
-  STRIPE_PRICE_ID: z.string().optional(),
+  // Billing. All five or none: without them billing is off and every studio may use everything.
+  PADDLE_API_KEY: z.string().optional(),
+  PADDLE_WEBHOOK_SECRET: z.string().optional(),
+  // The monthly price of each paid plan.
+  PADDLE_PRICE_STARTER: z.string().optional(),
+  PADDLE_PRICE_PRO: z.string().optional(),
+  PADDLE_PRICE_UNLIMITED: z.string().optional(),
   // Other addresses only for tests and GitHub Enterprise.
-  STRIPE_API_URL: z.string().default('https://api.stripe.com'),
+  PADDLE_API_URL: z.string().optional(),
   SLACK_WEBHOOK_ORIGIN: z.string().default('https://hooks.slack.com'),
   GITHUB_API_URL: z.string().default('https://api.github.com'),
   S3_ENDPOINT: z.string().optional(),
@@ -53,9 +55,17 @@ export const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
 }).refine(
-  ({ STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ID }) =>
-    [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ID].filter(Boolean).length % 3 === 0,
-  'Set all of STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID, or none',
+  (env) => {
+    const settings = [
+      env.PADDLE_API_KEY,
+      env.PADDLE_WEBHOOK_SECRET,
+      env.PADDLE_PRICE_STARTER,
+      env.PADDLE_PRICE_PRO,
+      env.PADDLE_PRICE_UNLIMITED,
+    ];
+    return settings.every(Boolean) || !settings.some(Boolean);
+  },
+  'Set all of PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET and the three PADDLE_PRICE_ settings, or none',
 );
 
 export type EnvConfig = z.infer<typeof envSchema>;

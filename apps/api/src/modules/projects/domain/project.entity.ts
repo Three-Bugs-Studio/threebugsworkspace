@@ -1,5 +1,8 @@
 import { ProjectStatus } from '@threebugs/types';
 
+/** Work that is not finished. These count towards the limit of the plan. */
+export const OPEN_STATUSES = [ProjectStatus.PLANNED, ProjectStatus.ACTIVE, ProjectStatus.ON_HOLD];
+
 export class ProjectEntity {
   constructor(
     public readonly id: string,
@@ -12,6 +15,10 @@ export class ProjectEntity {
     public readonly createdAt: Date,
     public updatedAt: Date,
   ) {}
+
+  public get isOpen(): boolean {
+    return OPEN_STATUSES.includes(this.status);
+  }
 
   public updateStatus(newStatus: ProjectStatus): void {
     if (this.status === ProjectStatus.ARCHIVED && newStatus !== ProjectStatus.ACTIVE) {

@@ -5,6 +5,8 @@ import type {
   ConnectionInput,
   ConnectionProvider,
   InvoiceDto,
+  PaidPlan,
+  PlanChoice,
   SlackConnectionDto,
   SsoDto,
   SsoInput,
@@ -295,12 +297,14 @@ export class ThreeBugsClient {
 
   public billing = {
     get: () => this.request<BillingDto>('/billing'),
-    preview: (coupon?: string) => this.request<BillingPreviewDto>('/billing/preview', 'POST', { coupon }),
-    /** Both answer with the page of Stripe to open. */
-    checkout: (coupon?: string) => this.request<{ url: string }>('/billing/checkout', 'POST', { coupon }),
+    preview: (choice: PlanChoice) => this.request<BillingPreviewDto>('/billing/preview', 'POST', choice),
+    /** Both answer with the page to open. */
+    checkout: (choice: PlanChoice) => this.request<{ url: string }>('/billing/checkout', 'POST', choice),
     portal: () => this.request<{ url: string }>('/billing/portal', 'POST'),
+    changePlan: (plan: PaidPlan) => this.request<void>('/billing/plan', 'PUT', { plan }),
     addCoupon: (coupon: string) => this.request<void>('/billing/coupon', 'POST', { coupon }),
     invoices: () => this.request<InvoiceDto[]>('/billing/invoices'),
+    invoicePdf: (id: string) => this.request<{ url: string }>(`/billing/invoices/${id}/pdf`),
   };
 
   public slack = {

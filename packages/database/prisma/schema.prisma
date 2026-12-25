@@ -8,6 +8,13 @@ generator client {
   provider = "prisma-client-js"
 }
 
+enum Plan {
+  FREE
+  STARTER
+  PRO
+  UNLIMITED
+}
+
 enum ProjectStatus {
   PLANNED
   ACTIVE
@@ -75,11 +82,14 @@ model Organization {
   timezone             String?
   /// 0 is Sunday, 1 is Monday.
   weekStartsOn         Int                      @default(1)
-  stripeCustomerId     String?                  @unique
-  stripeSubscriptionId String?
-  /// As Stripe calls it, such as active or past_due. Empty: never subscribed.
+  /// The columns keep their first name, so that the running server still finds them during an update.
+  paddleCustomerId     String?                  @unique @map("stripeCustomerId")
+  paddleSubscriptionId String?                  @map("stripeSubscriptionId")
+  /// As Paddle calls it, such as active or past_due. Empty: never subscribed.
   subscriptionStatus   String?
-  /// True after a failed payment: only the billing page works.
+  /// Set from the subscription. Without billing on the server it is not used.
+  plan                 Plan                     @default(FREE)
+  /// Not used anymore, like seatReports. The server from before the plans still reads both during an update.
   isSuspended          Boolean                  @default(false)
   seatReports          SeatReport[]
   slackConnection      SlackConnection?

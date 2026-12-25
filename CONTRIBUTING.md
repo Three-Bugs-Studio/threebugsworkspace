@@ -6,12 +6,13 @@ We welcome contributions from open-source developers, solution architects, and e
 
 1. Fork the repository.
 2. Create a feature branch: `git checkout -b feat/my-new-feature`.
-3. Follow the coding guidelines defined in [`engineeringrule.md`](engineeringrule.md) and [`DEVELOPMENT.md`](DEVELOPMENT.md).
-4. Ensure all tests and lints pass:
+3. For a bigger change, write the intent, spec and plan first. [`CLAUDE.md`](CLAUDE.md) explains how.
+4. Follow the coding guidelines defined in [`engineeringrule.md`](engineeringrule.md) and [`DEVELOPMENT.md`](DEVELOPMENT.md).
+5. Ensure all tests and lints pass:
    ```bash
    pnpm run lint
    pnpm run typecheck
    pnpm run test
    ```
-5. Commit using Conventional Commits format (`feat: ...`, `fix: ...`).
-6. Submit a Pull Request.
+6. Commit using Conventional Commits format (`feat: ...`, `fix: ...`).
+7. Submit a Pull Request.

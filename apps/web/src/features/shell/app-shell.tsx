@@ -55,26 +55,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const canManagePeople = useCanManagePeople();
   const isOwner = useIsOwner();
   const isTeam = useCanEdit();
-  const { data: rooms } = useChatRooms(isTeam && !me?.isSuspended);
+  const { data: rooms } = useChatRooms(isTeam);
   const unread = rooms?.reduce((sum, room) => sum + room.unread, 0) ?? 0;
   const menu = useRef<HTMLDivElement>(null);
   // The server never draws the sidebar, so reading the browser's storage here is safe.
   const [isSmall, setIsSmall] = useState(
     () => typeof window !== 'undefined' && localStorage.getItem(SMALL_KEY) === '1',
   );
-  // Without a payment only the page to pay works.
-  const work = me?.isSuspended
-    ? []
-    : [DASHBOARD_LINK, PROJECTS_LINK, TICKETS_LINK, ...(isTeam ? [CHAT_LINK] : []), IDEAS_LINK];
-  const studio = me?.isSuspended
-    ? canManagePeople
-      ? [BILLING_LINK]
-      : []
-    : [
-        ...(isTeam ? [ANALYTICS_LINK] : []),
-        ...(canManagePeople ? [PEOPLE_LINK, BILLING_LINK] : []),
-        ...(isOwner ? [AUDIT_LINK] : []),
-      ];
+  const work = [DASHBOARD_LINK, PROJECTS_LINK, TICKETS_LINK, ...(isTeam ? [CHAT_LINK] : []), IDEAS_LINK];
+  const studio = [
+    ...(isTeam ? [ANALYTICS_LINK] : []),
+    ...(canManagePeople ? [PEOPLE_LINK, BILLING_LINK] : []),
+    ...(isOwner ? [AUDIT_LINK] : []),
+  ];
   const isLoggedOut = error instanceof ApiError && error.status === 401;
 
   useEffect(() => {
@@ -93,7 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const isOpen = Boolean(me.organizationId) && !me.isSuspended;
+  const isOpen = Boolean(me.organizationId);
 
   const account = isOpen ? [SETTINGS_LINK] : [];
   const links = [...work, ...studio, ...account];
@@ -290,21 +283,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="min-w-0 px-4 pb-28 pt-6 focus:outline-none sm:px-6 md:pb-12 lg:px-8 lg:pt-8"
       >
         <div className="mx-auto max-w-7xl">
-          {me.isSuspended && !(canManagePeople && pathname.startsWith('/billing')) ? (
-            <div className="max-w-lg space-y-4">
-              <h1 className="text-2xl font-bold">The studio is closed for now</h1>
-              <p className="text-text-muted">
-                The last payment failed. Nothing is deleted, and everything opens again after the
-                payment.
-                {!canManagePeople && ' Please ask an owner of the studio.'}
-              </p>
-              {canManagePeople && (
-                <Link href="/billing" className={buttonStyles()}>
-                  Go to billing
-                </Link>
-              )}
-            </div>
-          ) : me.organizationId ? (
+          {me.organizationId ? (
             children
           ) : (
             <p className="text-text-muted">

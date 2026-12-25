@@ -1,10 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Logger, Param, Post, Put, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
-import { TenantContext, UserRole } from '@threebugs/types';
+import { Extra, TenantContext, UserRole } from '@threebugs/types';
 import { env } from '../../core/env';
 import { SkipAudit } from '../audit/skip-audit.decorator';
-import { AllowSuspended } from '../billing/allow-suspended.decorator';
+import { RequiresExtra } from '../plans';
 import { Tenant } from '../workspace/decorators/tenant.decorator';
 import { setAuthCookies } from './auth-cookies';
 import { Public, Roles } from './decorators';
@@ -12,7 +12,6 @@ import { SaveSsoDto } from './dto/sso.dto';
 import { SsoService } from './sso.service';
 
 @ApiTags('Auth & Security')
-@AllowSuspended()
 @Controller('auth/sso')
 export class SsoController {
   private readonly logger = new Logger(SsoController.name);
@@ -28,7 +27,9 @@ export class SsoController {
     return this.sso.get(tenant.organizationId);
   }
 
+  // Only the setup needs the plan. A login never checks it, so that no team is locked out.
   @Put()
+  @RequiresExtra(Extra.COMPANY_LOGIN)
   @Roles(UserRole.OWNER)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()

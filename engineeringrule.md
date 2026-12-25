@@ -125,4 +125,42 @@ Extract reusable code immediately.
 
 ---
 
-When generating code, think like a senior engineer reviewing a production pull request.
+## Clean code
+
+- Do the task that was asked, and nothing extra.
+- One function does one thing. Its name says what.
+- Return early instead of nesting conditions.
+- Give fixed values a name. No unexplained numbers or texts.
+- Delete unused code. Do not comment it out.
+
+---
+
+## Clean logic
+
+- Each rule lives in one place, and everything else asks that place.
+- Check input where it enters the system.
+- Handle the empty, the missing and the failed case.
+- Never hide an error. Report it, or let it fail.
+
+---
+
+## Comments
+
+- Every part has a short comment: each class, function, component and larger block of logic.
+- The comment says what the part does, and why if that is not clear.
+- Do not repeat the code word by word.
+- Change the comment together with the code.
+- Use simple English and full sentences.
+
+---
+
+## Clean architecture
+
+- Presentation: controllers, pages and components. They receive and show, and hold no business rules.
+- Application: services. They run the steps of a task.
+- Domain: entities and rules. They do not know the framework, the database or other companies.
+- Infrastructure: the database, email and the APIs of other companies.
+
+Outer layers may use inner ones, never the other way around.
+
+The API of another company gets its own client file. Services call that client, not the network.

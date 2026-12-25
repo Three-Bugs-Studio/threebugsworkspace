@@ -30,11 +30,9 @@ import {
 } from './dto';
 import { Public, CurrentUser, ThrottleAuth } from './decorators';
 import { AuthTokenResult } from './types';
-import { AllowSuspended } from '../billing/allow-suspended.decorator';
 import { SkipAudit } from '../audit/skip-audit.decorator';
 
 @ApiTags('Auth & Security')
-@AllowSuspended()
 @Controller('auth')
 export class AuthController {
   constructor(

@@ -9,11 +9,12 @@ import {
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { AccountTokenType, Prisma } from '@threebugs/database';
-import { ProfileDto } from '@threebugs/types';
+import { Plan, ProfileDto } from '@threebugs/types';
 import { env } from '../../core/env';
 import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { MailService } from '../../core/mail/mail.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { PlansService } from '../plans';
 import { MEMBER_ACCESS_CHANGED } from '../workspace/members.service';
 import { hashToken } from './auth.service';
 import { ChangeEmailDto, ResetPasswordDto, UpdateProfileDto } from './dto';
@@ -42,6 +43,7 @@ export class AccountService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly eventBus: EventBusService,
+    private readonly plans: PlansService,
   ) {}
 
   async getProfile(userId: string): Promise<ProfileDto> {
@@ -56,15 +58,15 @@ export class AccountService {
       user.organizationId &&
       (await this.prisma.organization.findUnique({
         where: { id: user.organizationId },
-        select: { locale: true, currency: true, timezone: true, weekStartsOn: true, isSuspended: true },
+        select: { locale: true, currency: true, timezone: true, weekStartsOn: true },
       }));
     const { passwordHash, ...profile } = user;
-    const { isSuspended = false, ...settings } = organization || {};
     return {
       ...profile,
       hasPassword: Boolean(passwordHash),
-      organization: organization ? settings : null,
-      isSuspended: Boolean(env.STRIPE_SECRET_KEY) && isSuspended,
+      organization: organization || null,
+      // Someone without a studio has nothing to limit.
+      plan: user.organizationId ? await this.plans.getPlan(user.organizationId) : Plan.FREE,
     } as ProfileDto;
   }
 

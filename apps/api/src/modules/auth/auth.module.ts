@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { MailService } from '../../core/mail/mail.service';
+import { PlansModule } from '../plans';
 import { AccountService } from './account.service';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
@@ -14,6 +15,7 @@ import { env } from '../../core/env';
 
 @Module({
   imports: [
+    PlansModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.register({
       secret: env.JWT_SECRET,

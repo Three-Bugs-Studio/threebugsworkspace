@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { SlackConnectionDto, TaskDto, UserRole } from '@threebugs/types';
+import { Extra, SlackConnectionDto, TaskDto, UserRole } from '@threebugs/types';
 import { env } from '../../core/env';
 import { MailService } from '../../core/mail/mail.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { decrypt, encrypt } from '../../core/secret';
+import { PlansService } from '../plans';
 import { PROJECT_COMPLETED } from '../projects/application/projects.service';
 import { TASK_CREATED } from '../tasks/tasks.service';
 
@@ -28,6 +29,7 @@ export class SlackService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly plans: PlansService,
   ) {}
 
   async get(organizationId: string): Promise<{ connection: SlackConnectionDto | null }> {
@@ -97,6 +99,8 @@ export class SlackService {
     try {
       const connection = await this.prisma.slackConnection.findUnique({ where: { organizationId } });
       if (!connection?.isActive) return;
+      // The connection stays saved, and works again with the next bigger plan.
+      if (!(await this.plans.hasExtra(organizationId, Extra.SLACK))) return;
       const error = await this.post(decrypt(connection.secretUrl), await build());
       if (!error) {
         if (connection.failures > 0) {

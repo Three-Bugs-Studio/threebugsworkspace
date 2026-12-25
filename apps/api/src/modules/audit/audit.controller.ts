@@ -2,8 +2,9 @@ import { Controller, Get, Ip, Query, Req, StreamableFile } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { Readable } from 'stream';
-import { JwtPayload, TenantContext, UserRole } from '@threebugs/types';
+import { Extra, JwtPayload, TenantContext, UserRole } from '@threebugs/types';
 import { CurrentUser, Roles } from '../auth/decorators';
+import { RequiresExtra } from '../plans';
 import { Tenant } from '../workspace/decorators';
 import { auditChanges } from './audit-changes';
 import { AuditService } from './audit.service';
@@ -12,6 +13,8 @@ import { AuditFilterDto } from './dto/audit-filter.dto';
 @ApiTags('Audit Log')
 @ApiBearerAuth()
 @Roles(UserRole.OWNER)
+// Only for reading. Changes are recorded on every plan, so that the log has no gap later.
+@RequiresExtra(Extra.AUDIT_LOG)
 @Controller('audit-logs')
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}

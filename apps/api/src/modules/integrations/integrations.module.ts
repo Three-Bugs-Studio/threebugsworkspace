@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MailService } from '../../core/mail/mail.service';
+import { PlansModule } from '../plans';
 import { TasksModule } from '../tasks';
 import { ConnectionsController } from './connections.controller';
 import { ConnectionsService } from './connections.service';
@@ -11,7 +12,7 @@ import { SlackService } from './slack.service';
 import { TaskLogService } from './task-log.service';
 
 @Module({
-  imports: [TasksModule],
+  imports: [PlansModule, TasksModule],
   controllers: [SlackController, ConnectionsController, HooksController],
   providers: [MailService, SlackService, ConnectionsService, TaskLogService, GithubService, DeploymentsService],
 })

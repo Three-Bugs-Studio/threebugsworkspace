@@ -1,17 +1,40 @@
 'use client';
 
 import React, { useState } from 'react';
+import { Extra } from '@threebugs/types';
 import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { useHasExtra } from '@/features/auth';
+import { UpgradeNotice } from '@/features/billing';
 import { useDeleteSlack, useSaveSlack, useSlack } from '../hooks/use-integrations';
 import { Section } from './section';
 
+/** Connects one Slack channel. Without the plan, a saved connection waits and can only be removed. */
 export function SlackSection() {
+  const hasSlack = useHasExtra(Extra.SLACK);
   const { data, error, refetch } = useSlack();
   const save = useSaveSlack();
   const remove = useDeleteSlack();
   const [url, setUrl] = useState('');
   const connection = data?.connection;
   const isBusy = save.isPending || remove.isPending;
+  const disconnect = connection && (
+    <Button type="button" variant="danger" isLoading={remove.isPending} disabled={isBusy} onClick={() => remove.mutate(undefined)}>
+      Disconnect
+    </Button>
+  );
+
+  if (!hasSlack) {
+    return (
+      <Section title="Slack">
+        <UpgradeNotice
+          extra={Extra.SLACK}
+          text={connection ? 'Your connection is saved and sends nothing for now.' : 'New tasks and completed projects, in your channel.'}
+        />
+        <ErrorMessage error={remove.error} />
+        {disconnect}
+      </Section>
+    );
+  }
 
   return (
     <Section title="Slack">
@@ -57,11 +80,7 @@ export function SlackSection() {
           <Button type="submit" isLoading={save.isPending} disabled={isBusy}>
             {connection ? 'Change' : 'Connect'}
           </Button>
-          {connection && (
-            <Button type="button" variant="danger" isLoading={remove.isPending} disabled={isBusy} onClick={() => remove.mutate(undefined)}>
-              Disconnect
-            </Button>
-          )}
+          {disconnect}
         </div>
       </form>
     </Section>

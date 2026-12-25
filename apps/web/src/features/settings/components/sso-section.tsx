@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
-import { SsoDto, SsoInput } from '@threebugs/types';
+import { Extra, SsoDto, SsoInput } from '@threebugs/types';
 import { Button, confirm, ErrorMessage, Field, inputStyles, switchStyles, toast } from '@threebugs/ui';
 import { CopyField } from '@/components/copy-field';
+import { useHasExtra } from '@/features/auth';
+import { UpgradeNotice } from '@/features/billing';
 import { useDeleteSso, useSaveSso, useSso } from '../hooks/use-integrations';
 import { Section } from './section';
 
@@ -18,7 +20,9 @@ const EMPTY: SsoInput = {
   isRequired: false,
 };
 
+/** The login with the account of a company. Without the plan, a saved one still works and can be removed. */
 export function SsoSection() {
+  const hasCompanyLogin = useHasExtra(Extra.COMPANY_LOGIN);
   const { data, error, refetch } = useSso();
   return (
     <Section title="Company login">
@@ -27,16 +31,39 @@ export function SsoSection() {
         (SAML).
       </p>
       <ErrorMessage error={error} onRetry={() => refetch()} />
-      {data && <SsoForm sso={data} />}
+      {!hasCompanyLogin && (
+        <UpgradeNotice
+          extra={Extra.COMPANY_LOGIN}
+          text={data?.connection ? 'Your team can still log in with it. You can remove it, but not change it.' : undefined}
+        />
+      )}
+      {data && (hasCompanyLogin ? <SsoForm sso={data} /> : data.connection && <SsoRemoveButton />)}
     </Section>
   );
 }
 
+/** Asks first, because some people then have no way to log in. */
+function SsoRemoveButton({ onRemoved }: { onRemoved?: () => void }) {
+  const remove = useDeleteSso();
+  const handleDelete = async () => {
+    if (await confirm({ title: 'Remove the company login?', text: 'People without a password must reset it to get back in.', action: 'Remove' })) {
+      remove.mutate(undefined, { onSuccess: onRemoved });
+    }
+  };
+  return (
+    <>
+      <Button type="button" variant="danger" isLoading={remove.isPending} onClick={handleDelete}>
+        Remove
+      </Button>
+      <ErrorMessage error={remove.error} />
+    </>
+  );
+}
+
+/** The settings that both sides need to know about each other. */
 function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }) {
   const save = useSaveSso();
-  const remove = useDeleteSso();
   const [values, setValues] = useState(connection ?? EMPTY);
-  const isBusy = save.isPending || remove.isPending;
 
   const bind = (name: Exclude<keyof SsoInput, 'sessionHours' | 'isRequired'>) => ({
     value: values[name],
@@ -44,11 +71,6 @@ function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }
       setValues((current) => ({ ...current, [name]: event.target.value })),
     className: inputStyles,
   });
-  const handleDelete = async () => {
-    if (await confirm({ title: 'Remove the company login?', text: 'People without a password must reset it to get back in.', action: 'Remove' })) {
-      remove.mutate(undefined, { onSuccess: () => setValues(EMPTY) });
-    }
-  };
 
   return (
     <form
@@ -112,16 +134,12 @@ function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }
         switch this on.
       </label>
 
-      <ErrorMessage error={save.error ?? remove.error} />
+      <ErrorMessage error={save.error} />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" isLoading={save.isPending} disabled={isBusy}>
+        <Button type="submit" isLoading={save.isPending}>
           Save
         </Button>
-        {connection && (
-          <Button type="button" variant="danger" isLoading={remove.isPending} disabled={isBusy} onClick={handleDelete}>
-            Remove
-          </Button>
-        )}
+        {connection && <SsoRemoveButton onRemoved={() => setValues(EMPTY)} />}
       </div>
       {connection && <CopyField label="Login link for your team" value={loginUrl} />}
     </form>
