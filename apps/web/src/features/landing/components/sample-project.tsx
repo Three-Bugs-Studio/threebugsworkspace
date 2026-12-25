@@ -23,10 +23,10 @@ export function SampleProject() {
       aria-label="Example project board with tasks in four columns: to do, in progress, in review and done"
       className="corner-brackets pointer-events-none relative mt-14 border border-line bg-bg-card p-4 sm:p-6 md:mt-20"
     >
-      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="text-xl font-bold">Riverside Café website</p>
         <StatusBadge status={ProjectStatus.ACTIVE} />
-        <p className="flex items-center gap-2 font-mono text-xs text-text-muted sm:ml-auto">
+        <p className="flex items-center gap-2 text-xs text-text-muted sm:ml-auto">
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
           Live: your studio, your client
         </p>
@@ -35,11 +35,11 @@ export function SampleProject() {
         {COLUMNS.map((column) => {
           const tasks = TASKS.filter((task) => task.status === column.id);
           return (
-            <div key={column.id} className="space-y-3 rounded-sm border border-line bg-bg-dark p-3">
-              <p className="flex items-center gap-2 border-b border-line pb-2 text-sm font-semibold">
+            <div key={column.id} className="space-y-2 rounded-lg border border-line bg-white/[0.03] p-2">
+              <p className="flex h-9 items-center gap-2 pl-2 text-sm font-semibold">
                 <span className={cn('h-2 w-2 rounded-full', column.color)} />
                 {column.label}
-                <span className="font-mono text-xs font-normal text-text-muted">{tasks.length}</span>
+                <span className="text-xs font-normal text-text-muted">{tasks.length}</span>
               </p>
               {tasks.map((task) => (
                 <TaskCard key={task.title} task={task} />
