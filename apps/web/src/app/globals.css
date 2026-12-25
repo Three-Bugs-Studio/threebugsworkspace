@@ -133,7 +133,7 @@ body {
 }
 
 a, button, select, input, textarea, summary {
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, scale 0.15s ease;
 }
 
 :focus-visible {
@@ -150,6 +150,76 @@ select {
   background-position: right 0.75rem center;
   background-size: 1rem;
   text-overflow: ellipsis;
+}
+
+/* A checkbox that draws its mark, and a switch. */
+.check,
+.switch {
+  appearance: none;
+  border: 1px solid var(--field);
+  background-color: var(--bg-dark);
+}
+
+.check {
+  display: grid;
+  place-items: center;
+  border-radius: 0.3rem;
+}
+
+.check:checked,
+.switch:checked {
+  border-color: #FF6A00;
+  background-color: #FF6A00;
+}
+
+.check::before {
+  content: "";
+  width: 0.8rem;
+  height: 0.8rem;
+  background-color: #000;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10.5l5 5 9-11'/%3E%3C/svg%3E") center / contain no-repeat;
+  clip-path: inset(0 100% 0 0);
+}
+
+.check:checked::before {
+  clip-path: inset(0);
+}
+
+.switch {
+  border-radius: 1rem;
+}
+
+.switch::before {
+  content: "";
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.1875rem;
+  border-radius: 50%;
+  background-color: var(--text-muted);
+}
+
+.switch:checked::before {
+  background-color: #000;
+  translate: 1rem 0;
+}
+
+.check:disabled,
+.switch:disabled {
+  opacity: 0.6;
+}
+
+/* High contrast removes background colors, and with them the marks above. */
+@media (forced-colors: active) {
+  .check,
+  .switch {
+    appearance: auto;
+  }
+}
+
+/* The page behind the menu on phones. */
+.sheet::backdrop {
+  background-color: rgb(0 0 0 / 0.5);
 }
 
 /* A soft light over the grid, behind the greeting. */
@@ -256,6 +326,84 @@ select {
     animation: draw-check 0.4s ease-out 0.45s backwards;
   }
 
+  .check::before {
+    transition: clip-path 0.2s ease-out;
+  }
+
+  .switch::before {
+    transition: translate 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+  }
+
+  /* One thing takes the place of another. */
+  .swap {
+    animation: swap 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tick {
+    display: inline-block;
+    animation: tick 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* --step is 1 for the next page and -1 for the one before. */
+  .page-in {
+    animation: page-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .toast {
+    animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 0.2s ease, translate 0.2s ease, visibility 0.2s;
+  }
+
+  .dialog {
+    animation: dialog-in 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dialog::backdrop {
+    animation: fade-in 0.25s ease;
+  }
+
+  /* A popover drops down, or comes up from the bottom as a sheet. */
+  .dropdown,
+  .sheet,
+  .sheet::backdrop {
+    opacity: 0;
+    transition: opacity 0.2s ease, translate 0.25s cubic-bezier(0.22, 1, 0.36, 1), overlay 0.25s allow-discrete, display 0.25s allow-discrete;
+  }
+
+  .dropdown { translate: 0 -0.5rem; }
+  .sheet { translate: 0 100%; }
+
+  .dropdown:popover-open,
+  .sheet:popover-open,
+  .sheet:popover-open::backdrop {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .dropdown:popover-open { opacity: 0; translate: 0 -0.5rem; }
+    .sheet:popover-open { opacity: 0; translate: 0 100%; }
+    .sheet:popover-open::backdrop { opacity: 0; }
+  }
+
+  /* Sections that fold open. Browsers that cannot do this open them at once. */
+  @supports (interpolate-size: allow-keywords) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+
+    details::details-content {
+      height: 0;
+      overflow: clip;
+      overflow-clip-margin: 4px;
+      transition: height 0.25s cubic-bezier(0.22, 1, 0.36, 1), content-visibility 0.25s allow-discrete;
+    }
+
+    details[open]::details-content {
+      height: auto;
+    }
+  }
+
   /* These two stop within five seconds. Motion that goes on longer needs a pause button. */
   .beam::after {
     animation: beam 2.4s linear 2, beam-fade 4.8s ease-in-out;
@@ -270,6 +418,26 @@ select {
     background-size: 200% 100%;
     animation: sweep 1.4s linear infinite;
   }
+}
+
+@keyframes swap {
+  from { opacity: 0; filter: blur(2px); transform: scale(0.5); }
+}
+
+@keyframes tick {
+  from { opacity: 0; transform: translateY(0.5em); }
+}
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateX(calc(var(--step, 1) * 1.5rem)); }
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
 }
 
 @keyframes rise {
