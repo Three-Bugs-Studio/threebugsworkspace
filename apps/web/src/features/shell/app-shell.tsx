@@ -277,7 +277,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {...popover}
         role="region"
         aria-label="More"
-        className="inset-x-2 bottom-20 top-auto m-0 max-h-[70vh] w-auto overflow-y-auto rounded-xl border border-line bg-bg-card p-2 text-text-light shadow-2xl md:hidden"
+        className="sheet inset-x-2 bottom-20 top-auto m-0 max-h-[70vh] w-auto overflow-y-auto rounded-xl border border-line bg-bg-card p-2 text-text-light shadow-2xl md:hidden"
       >
         {person}
         {links.slice(4).map(renderLink)}
