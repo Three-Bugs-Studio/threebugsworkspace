@@ -1,0 +1,84 @@
+'use client';
+
+import React, { useState } from 'react';
+import { LabelDto } from '@threebugs/types';
+import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { useCreateLabel, useDeleteLabel, useLabels } from '../hooks/use-tasks';
+import { LabelChip } from './label-chip';
+
+export function LabelsDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const { data: labels, error, refetch } = useLabels(true);
+  const create = useCreateLabel(projectId);
+  const remove = useDeleteLabel(projectId);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#ff6a00');
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    create.mutate({ name, color }, { onSuccess: () => setName('') });
+  };
+
+  const handleDelete = (label: LabelDto) => {
+    if (window.confirm(`Delete the label "${label.name}"? It comes off every task, and the tasks stay.`)) {
+      remove.mutate(label.id);
+    }
+  };
+
+  return (
+    <Dialog title="Labels" onClose={onClose}>
+      <div className="space-y-5">
+        <ErrorMessage error={error} onRetry={() => refetch()} />
+        {labels?.length === 0 && <p className="text-sm text-text-muted">No labels yet. Your whole studio shares them.</p>}
+        <ul className="space-y-2">
+          {labels?.map((label) => (
+            <li key={label.id} className="flex items-center justify-between gap-3">
+              <LabelChip label={label} />
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={remove.isPending}
+                aria-label={`Delete label ${label.name}`}
+                onClick={() => handleDelete(label)}
+              >
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-[1fr_5rem] gap-4">
+            <Field label="New label">
+              <input
+                required
+                pattern=".*\S.*"
+                title="Write a name"
+                maxLength={30}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className={inputStyles}
+              />
+            </Field>
+            <Field label="Color">
+              <input
+                type="color"
+                value={color}
+                onChange={(event) => setColor(event.target.value)}
+                className="h-[38px] w-full cursor-pointer rounded-sm border border-line bg-bg-dark p-1"
+              />
+            </Field>
+          </div>
+          <ErrorMessage error={create.error ?? remove.error} />
+          <div className="flex justify-end gap-3">
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            <Button type="submit" disabled={create.isPending}>
+              Add label
+            </Button>
+          </div>
+        </form>
+      </div>
+    </Dialog>
+  );
+}

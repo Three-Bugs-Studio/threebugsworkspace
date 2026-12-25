@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import { docsAuth } from './core/docs-auth';
 import { allowedOrigins, env } from './core/env';
 
 async function bootstrap() {
@@ -30,15 +31,20 @@ async function bootstrap() {
     }),
   );
 
-  const config = new DocumentBuilder()
-    .setTitle('Three Bugs Workspace API')
-    .setDescription('Modular Monolith REST API for Three Bugs Workspace Platform')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
+  if (env.API_DOCS_PASSWORD) {
+    app.use(['/api/docs', '/api/docs-json', '/api/docs-yaml'], docsAuth(env.API_DOCS_PASSWORD));
+  }
+  if (env.API_DOCS_PASSWORD || env.NODE_ENV !== 'production') {
+    const config = new DocumentBuilder()
+      .setTitle('Three Bugs Workspace API')
+      .setDescription('Modular Monolith REST API for Three Bugs Workspace Platform')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const port = env.PORT;
   await app.listen(port);

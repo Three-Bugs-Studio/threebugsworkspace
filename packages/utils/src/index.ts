@@ -17,6 +17,10 @@ export function formatDate(date: Date | string): string {
   });
 }
 
+export function formatDateTime(date: Date | string): string {
+  return new Date(date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 export function truncateText(text: string, length = 100): string {
   if (text.length <= length) return text;
   return text.substring(0, length) + '...';

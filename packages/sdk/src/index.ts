@@ -1,14 +1,21 @@
 import type {
+  AuditLogFilter,
+  AuditLogPageDto,
   AuthUserResponse,
   CreateInvitationInput,
   CreateProjectInput,
   CreateTaskInput,
   InvitationPreviewDto,
+  LabelDto,
   MoveTaskInput,
+  NotificationPageDto,
   OrganizationInvitationDto,
   OrganizationMemberDto,
   PaginatedResponse,
   ProjectDto,
+  ProjectPersonDto,
+  TaskActivityDto,
+  TaskCommentDto,
   TaskDto,
   UpdateProjectInput,
   UpdateTaskInput,
@@ -25,6 +32,9 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+const toQuery = (params: object) =>
+  new URLSearchParams(Object.entries(params).filter(([, value]) => value)).toString();
 
 export class ThreeBugsClient {
   private readonly baseUrl: string;
@@ -138,5 +148,38 @@ export class ThreeBugsClient {
       this.request<TaskDto>(`/projects/${projectId}/tasks/${id}/move`, 'POST', data),
     delete: (projectId: string, id: string) =>
       this.request<{ message: string }>(`/projects/${projectId}/tasks/${id}`, 'DELETE'),
+    /** Everyone who can open the project. */
+    people: (projectId: string) => this.request<ProjectPersonDto[]>(`/projects/${projectId}/people`),
+    activity: (projectId: string, id: string) =>
+      this.request<TaskActivityDto[]>(`/projects/${projectId}/tasks/${id}/activity`),
+  };
+
+  public comments = {
+    list: (projectId: string, taskId: string) =>
+      this.request<TaskCommentDto[]>(`/projects/${projectId}/tasks/${taskId}/comments`),
+    create: (projectId: string, taskId: string, body: string) =>
+      this.request<TaskCommentDto>(`/projects/${projectId}/tasks/${taskId}/comments`, 'POST', { body }),
+    update: (projectId: string, taskId: string, id: string, body: string) =>
+      this.request<TaskCommentDto>(`/projects/${projectId}/tasks/${taskId}/comments/${id}`, 'PATCH', { body }),
+    delete: (projectId: string, taskId: string, id: string) =>
+      this.request<void>(`/projects/${projectId}/tasks/${taskId}/comments/${id}`, 'DELETE'),
+  };
+
+  public labels = {
+    list: () => this.request<LabelDto[]>('/labels'),
+    create: (data: Omit<LabelDto, 'id'>) => this.request<LabelDto>('/labels', 'POST', data),
+    delete: (id: string) => this.request<void>(`/labels/${id}`, 'DELETE'),
+  };
+
+  public notifications = {
+    list: (cursor?: string) => this.request<NotificationPageDto>(`/notifications?${toQuery({ cursor })}`),
+    markRead: (id: string) => this.request<void>(`/notifications/${id}/read`, 'POST'),
+  };
+
+  public auditLogs = {
+    list: (filter: AuditLogFilter, cursor?: string) =>
+      this.request<AuditLogPageDto>(`/audit-logs?${toQuery({ ...filter, cursor })}`),
+    /** Address of the CSV file, for the browser to download. */
+    exportUrl: (filter: AuditLogFilter) => `${this.baseUrl}/api/v1/audit-logs/export?${toQuery(filter)}`,
   };
 }

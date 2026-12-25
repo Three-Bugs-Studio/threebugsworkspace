@@ -1,0 +1,36 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { connectLive } from '@/lib/live';
+
+const NOTIFICATIONS_KEY = ['notifications'];
+
+/** Your notifications, newest first. Reloads when a new one arrives. */
+export function useNotifications() {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const reload = () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
+    return connectLive((socket) => {
+      socket.on('ready', reload);
+      socket.on('notification', reload);
+    });
+  }, [queryClient]);
+
+  return useInfiniteQuery({
+    queryKey: NOTIFICATIONS_KEY,
+    queryFn: ({ pageParam }) => api.notifications.list(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor,
+  });
+}
+
+export function useMarkRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.notifications.markRead,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
+  });
+}

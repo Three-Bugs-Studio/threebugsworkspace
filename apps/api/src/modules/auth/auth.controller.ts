@@ -19,6 +19,7 @@ import { clearAuthCookies, setAuthCookies } from './auth-cookies';
 import { RegisterDto, LoginDto, RefreshTokenDto } from './dto';
 import { Public, CurrentUser, ThrottleAuth } from './decorators';
 import { AuthTokenResult } from './types';
+import { SkipAudit } from '../audit/skip-audit.decorator';
 
 @ApiTags('Auth & Security')
 @Controller('auth')
@@ -55,6 +56,7 @@ export class AuthController {
   }
 
   @Public()
+  @SkipAudit()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Refresh access token using HttpOnly refresh cookie' })

@@ -1,15 +1,18 @@
 'use client';
 
 import * as React from 'react';
+import { cn } from './button';
 
 interface DialogProps {
   title: string;
   onClose: () => void;
+  /** For content that needs more room than a form. */
+  isWide?: boolean;
   children: React.ReactNode;
 }
 
 /** Open while mounted. The native element keeps focus inside and returns it on close. */
-export function Dialog({ title, onClose, children }: DialogProps) {
+export function Dialog({ title, onClose, isWide, children }: DialogProps) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const titleId = React.useId();
 
@@ -28,12 +31,18 @@ export function Dialog({ title, onClose, children }: DialogProps) {
         event.preventDefault();
         onClose();
       }}
-      className="corner-brackets m-auto w-[calc(100%-2rem)] max-w-md border border-line bg-bg-card p-6 text-text-light backdrop:bg-black/70"
+      className={cn(
+        'corner-brackets m-auto w-[calc(100%-2rem)] max-w-md overflow-visible border border-line bg-bg-card text-text-light backdrop:bg-black/70',
+        isWide && 'max-w-2xl',
+      )}
     >
-      <h2 id={titleId} className="mb-5 text-xl font-bold">
-        {title}
-      </h2>
-      {children}
+      {/* Scrolls inside, so that the corners stay in place. */}
+      <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
+        <h2 id={titleId} className="mb-5 text-xl font-bold">
+          {title}
+        </h2>
+        {children}
+      </div>
     </dialog>
   );
 }

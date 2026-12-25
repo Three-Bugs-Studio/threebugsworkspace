@@ -206,6 +206,90 @@ export interface CompleteUploadDto {
   projectId?: string;
 }
 
+export interface PersonDto {
+  id: string;
+  name: string;
+}
+
+export interface ProjectPersonDto extends PersonDto {
+  role: UserRole;
+}
+
+export interface LabelDto {
+  id: string;
+  name: string;
+  /** Like #ff6a00. */
+  color: string;
+}
+
+export interface TaskCommentDto {
+  id: string;
+  author: PersonDto;
+  /** Markdown. Empty when the comment was deleted. */
+  body: string;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  createdAt: string;
+}
+
+export interface TaskActivityDto {
+  id: string;
+  /** Empty when the system made the change. */
+  actor?: PersonDto | null;
+  field: string;
+  from?: string | null;
+  to?: string | null;
+  createdAt: string;
+}
+
+export enum NotificationType {
+  ASSIGNED = 'ASSIGNED',
+  COMMENTED = 'COMMENTED',
+  MENTIONED = 'MENTIONED',
+}
+
+export interface NotificationDto {
+  id: string;
+  type: NotificationType;
+  actor: PersonDto;
+  task: { id: string; title: string; projectId: string };
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPageDto {
+  data: NotificationDto[];
+  nextCursor?: string;
+  unread: number;
+}
+
+export interface AuditLogDto {
+  id: string;
+  actorId: string;
+  actorEmail: string;
+  ip?: string | null;
+  method: string;
+  path: string;
+  action: string;
+  changes: Record<string, { from?: unknown; to?: unknown }>;
+  createdAt: string;
+}
+
+export interface AuditLogFilter {
+  /** ISO moments: from is included, to is not. */
+  from?: string;
+  to?: string;
+  actorId?: string;
+  action?: string;
+}
+
+export interface AuditLogPageDto {
+  data: AuditLogDto[];
+  nextCursor?: string;
+  /** Every action found in the log, for the filter. */
+  actions: string[];
+}
+
 export interface TaskDependencyDto {
   id: string;
   taskId: string;
@@ -224,6 +308,10 @@ export interface TaskDto extends BaseEntity {
   workspaceId: string;
   projectId: string;
   assigneeId?: string | null;
+  assignee?: PersonDto | null;
+  /** Hidden from clients. */
+  isInternal: boolean;
+  labels?: LabelDto[];
   creatorId: string;
   dueDate?: Date | null;
   dependencies?: TaskDependencyDto[];
@@ -236,6 +324,8 @@ export interface CreateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   assigneeId?: string;
+  isInternal?: boolean;
+  labelIds?: string[];
   dueDate?: string;
   dependsOnTaskIds?: string[];
 }
@@ -246,6 +336,8 @@ export interface UpdateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   assigneeId?: string | null;
+  isInternal?: boolean;
+  labelIds?: string[];
   dueDate?: string | null;
 }
 
@@ -269,9 +361,11 @@ export interface UserPresence {
 export interface KanbanBoardSocketEvents {
   'join_project': { projectId: string };
   'leave_project': { projectId: string };
-  'task:created': TaskDto;
-  'task:updated': TaskDto;
-  'task:moved': { taskId: string; status: TaskStatus; position: number; updatedBy: string };
-  'task:deleted': { taskId: string };
+  /** The access token was accepted. */
+  ready: void;
+  /** Something changed on the board. Carries no content, because some tasks are hidden from clients. */
+  'tasks:changed': void;
+  /** The user has a new notification. */
+  notification: void;
   'presence:users': UserPresence[];
 }

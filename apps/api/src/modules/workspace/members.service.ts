@@ -72,6 +72,14 @@ export class MembersService {
         throw new ForbiddenException('Only an owner can add, change or remove an owner');
       }
       await tx.user.update({ where: { id: memberId }, data });
+      // Tasks can only be assigned to people on the team.
+      if (data.organizationId === null || data.role === UserRole.CLIENT) {
+        const tasks = await tx.task.findMany({ where: { organizationId, assigneeId: memberId }, select: { id: true } });
+        await tx.taskActivity.createMany({
+          data: tasks.map(({ id }) => ({ taskId: id, field: 'assignee', from: member.name })),
+        });
+        await tx.task.updateMany({ where: { organizationId, assigneeId: memberId }, data: { assigneeId: null } });
+      }
       // An older invitation would let them take back what was just changed.
       await tx.organizationInvitation.updateMany({
         where: { organizationId, email: member.email, status: InvitationStatus.PENDING },

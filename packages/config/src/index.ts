@@ -20,6 +20,8 @@ export const envSchema = z.object({
   ALLOWED_ORIGINS: z.string().default('http://localhost:3000'),
   SMTP_URL: z.string().default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('Three Bugs Workspace <no-reply@localhost>'),
+  // Without it the API docs are off in production.
+  API_DOCS_PASSWORD: z.string().min(12, 'API_DOCS_PASSWORD must have at least 12 characters').optional(),
   THROTTLE_TTL: z.string().transform(Number).default('60'),
   THROTTLE_LIMIT: z.string().transform(Number).default('100'),
   THROTTLE_AUTH_LIMIT: z.string().transform(Number).default('5'),

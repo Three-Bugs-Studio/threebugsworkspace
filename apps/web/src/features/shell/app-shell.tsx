@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ApiError } from '@threebugs/sdk';
 import { Button, cn, ErrorMessage } from '@threebugs/ui';
-import { useCanManagePeople, useLogout, useMe } from '@/features/auth';
+import { useCanManagePeople, useIsOwner, useLogout, useMe } from '@/features/auth';
+import { NotificationBell } from '@/features/notifications';
 
 const LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -14,6 +15,7 @@ const LINKS = [
 ] as const;
 
 const PEOPLE_LINK = { href: '/people', label: 'People' } as const;
+const AUDIT_LINK = { href: '/audit', label: 'Audit log' } as const;
 
 /** The frame around every page that needs a login. */
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -21,7 +23,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: me, error, refetch } = useMe();
   const logout = useLogout();
-  const links = useCanManagePeople() ? [...LINKS, PEOPLE_LINK] : LINKS;
+  const canManagePeople = useCanManagePeople();
+  const isOwner = useIsOwner();
+  const links = [...LINKS, ...(canManagePeople ? [PEOPLE_LINK] : []), ...(isOwner ? [AUDIT_LINK] : [])];
   const isLoggedOut = error instanceof ApiError && error.status === 401;
 
   useEffect(() => {
@@ -50,7 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           Three Bugs
         </Link>
 
-        <nav aria-label="Main" className="order-last flex w-full gap-1 md:order-none md:flex-col">
+        <nav aria-label="Main" className="order-last flex w-full justify-between overflow-x-auto md:order-none md:justify-start md:gap-1 md:flex-col">
           {links.map(({ href, label }) => {
             const isActive = pathname.startsWith(href);
             return (
@@ -59,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'border-b-2 border-transparent px-3 py-2 font-mono text-xs uppercase tracking-wider text-text-muted hover:text-text-light md:border-b-0 md:border-l-2',
+                  'whitespace-nowrap border-b-2 border-transparent px-1 py-2 font-mono text-xs uppercase text-text-muted hover:text-text-light md:px-3 md:tracking-wider md:border-b-0 md:border-l-2',
                   isActive && 'border-brand-orange text-text-light',
                 )}
               >
@@ -74,15 +78,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p className="truncate text-sm font-medium">{me.name}</p>
             <p className="truncate text-xs text-text-muted">{me.email}</p>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={logout.isPending}
-            onClick={() => logout.mutate()}
-          >
-            Log out
-          </Button>
+          <div className="flex items-center gap-2">
+            {me.organizationId && <NotificationBell />}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              Log out
+            </Button>
+          </div>
           <ErrorMessage error={logout.error} />
         </div>
       </aside>

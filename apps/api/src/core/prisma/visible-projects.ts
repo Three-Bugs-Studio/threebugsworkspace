@@ -5,3 +5,9 @@ export const visibleProjects = ({ organizationId, clientId }: TenantContext) => 
   organizationId,
   ...(clientId && { clients: { some: { userId: clientId } } }),
 });
+
+/** The same for tasks: clients do not see internal ones. */
+export const visibleTasks = (tenant: TenantContext) => ({
+  project: visibleProjects(tenant),
+  ...(tenant.clientId && { isInternal: false }),
+});

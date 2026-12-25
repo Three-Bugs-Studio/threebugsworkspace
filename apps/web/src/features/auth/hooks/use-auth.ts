@@ -21,6 +21,12 @@ export function useCanManagePeople() {
   return me?.role === UserRole.OWNER || me?.role === UserRole.ADMIN;
 }
 
+/** Only owners read the audit log. */
+export function useIsOwner() {
+  const { data: me } = useMe();
+  return me?.role === UserRole.OWNER;
+}
+
 export function useStartSession() {
   const queryClient = useQueryClient();
   const router = useRouter();

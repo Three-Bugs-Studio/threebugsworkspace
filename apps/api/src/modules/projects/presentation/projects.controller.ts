@@ -16,7 +16,7 @@ export class ProjectsController {
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Create a new project' })
   @ApiResponse({ status: 201, description: 'Project created successfully' })
-  async create(@Tenant() tenant: TenantContext, @Body() dto: CreateProjectDto) {
+  async createProject(@Tenant() tenant: TenantContext, @Body() dto: CreateProjectDto) {
     return this.projectsService.createProject(tenant, dto);
   }
 
@@ -48,7 +48,7 @@ export class ProjectsController {
   @Patch(':id')
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Update project by ID' })
-  async update(@Tenant() tenant: TenantContext, @Param('id') id: string, @Body() dto: UpdateProjectDto) {
+  async updateProject(@Tenant() tenant: TenantContext, @Param('id') id: string, @Body() dto: UpdateProjectDto) {
     return this.projectsService.updateProject(id, tenant, dto);
   }
 
@@ -56,7 +56,7 @@ export class ProjectsController {
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete project by ID' })
-  async remove(@Tenant() tenant: TenantContext, @Param('id') id: string) {
+  async deleteProject(@Tenant() tenant: TenantContext, @Param('id') id: string) {
     await this.projectsService.deleteProject(id, tenant);
   }
 }

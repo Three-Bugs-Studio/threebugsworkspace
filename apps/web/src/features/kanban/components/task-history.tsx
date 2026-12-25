@@ -1,0 +1,47 @@
+'use client';
+
+import React from 'react';
+import { TaskActivityDto, TaskPriority } from '@threebugs/types';
+import { ErrorMessage } from '@threebugs/ui';
+import { formatDateTime } from '@threebugs/utils';
+import { COLUMNS } from '../columns';
+import { useTaskActivity } from '../hooks/use-tasks';
+import { PRIORITY_LABELS } from './task-card';
+
+const FIELD_LABELS: Record<string, string> = { dueDate: 'due date' };
+
+const describeValue = (field: string, value?: string | null) => {
+  if (!value) return 'nothing';
+  if (field === 'status') return COLUMNS.find(({ id }) => id === value)?.label ?? value;
+  if (field === 'priority') return PRIORITY_LABELS[value as TaskPriority] ?? value;
+  return value;
+};
+
+const describe = ({ field, from, to }: TaskActivityDto) => {
+  if (field === 'created') return 'created the task';
+  if (field === 'description') return 'changed the description';
+  return `changed the ${FIELD_LABELS[field] ?? field} from ${describeValue(field, from)} to ${describeValue(field, to)}`;
+};
+
+export function TaskHistory({ projectId, taskId }: { projectId: string; taskId: string }) {
+  const { data: activity, error, refetch } = useTaskActivity(projectId, taskId);
+
+  return (
+    <>
+      <ErrorMessage error={error} onRetry={() => refetch()} />
+      <ul className="space-y-3 text-sm">
+        {activity?.map((entry) => (
+          <li key={entry.id} className="break-words">
+            {entry.actor ? (
+              <span className="font-medium">{entry.actor.name}</span>
+            ) : (
+              <span className="font-mono text-xs uppercase text-text-muted">System</span>
+            )}{' '}
+            {describe(entry)}
+            <span className="block text-xs text-text-muted">{formatDateTime(entry.createdAt)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
