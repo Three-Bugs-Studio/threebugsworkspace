@@ -9,5 +9,6 @@ export const PAGE_LINKS = [
   { href: '/#connections', label: 'Connections', hint: 'GitHub, Vercel and Netlify' },
   { href: '/#clients', label: 'For clients', hint: 'Always know where it stands' },
   { href: '/#how-it-works', label: 'How it works', hint: 'Three steps to begin' },
+  { href: '/#pricing', label: 'Pricing', hint: 'Free to use, pay when you grow' },
   { href: '/#questions', label: 'Questions', hint: 'Good to know before you start' },
 ];

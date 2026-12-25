@@ -64,6 +64,10 @@ export default function PrivacyPage() {
             and Resend (emails). They may process your data in other countries.
           </li>
           <li>
+            <strong>Paddle,</strong> once paid plans open: it takes the payments and gets what it needs for that. We
+            never see your full card number.
+          </li>
+          <li>
             <strong>Tools a studio connects,</strong> such as Slack or GitHub, get the messages that the studio chose
             to send there.
           </li>

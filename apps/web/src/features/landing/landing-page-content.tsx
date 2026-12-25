@@ -6,6 +6,7 @@ import { LandingConnections } from './components/landing-connections';
 import { LandingFooter } from './components/landing-footer';
 import { LandingHero } from './components/landing-hero';
 import { LandingNav } from './components/landing-nav';
+import { LandingPricing } from './components/landing-pricing';
 import { LandingQuestions } from './components/landing-questions';
 import { LandingSteps } from './components/landing-steps';
 import { LandingStudios } from './components/landing-studios';
@@ -20,6 +21,7 @@ export function LandingPageContent() {
         <LandingConnections />
         <LandingClients />
         <LandingSteps />
+        <LandingPricing />
         <LandingQuestions />
         <section className="relative isolate overflow-hidden border-t border-line">
           <div aria-hidden className="dashboard-glow absolute inset-0 -z-10" />

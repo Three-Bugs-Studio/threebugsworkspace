@@ -91,6 +91,9 @@ export function LandingFooter() {
             <Link href="/terms" className="py-2.5 hover:text-text-light">
               Terms
             </Link>
+            <Link href="/refunds" className="py-2.5 hover:text-text-light">
+              Refunds
+            </Link>
             <a
               href="#top"
               className="flex items-center gap-2 rounded-sm border border-line bg-bg-card px-3.5 py-2.5 text-text-light hover:border-brand-orange"
