@@ -111,7 +111,7 @@ export function Conversation({ room }: { room: ChatRoomDto }) {
             }}
             className={cn(inputStyles, 'resize-none')}
           />
-          <Button type="submit" disabled={send.isPending || !body.trim()}>
+          <Button type="submit" isLoading={send.isPending} disabled={!body.trim()}>
             Send
           </Button>
         </div>
