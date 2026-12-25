@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { OrganizationMemberDto, UserRole } from '@threebugs/types';
-import { Button, ErrorMessage, Loading } from '@threebugs/ui';
+import { Button, ErrorMessage, listMotion, Loading } from '@threebugs/ui';
 import { Avatar } from '@/components/avatar';
 import { useFormats, useMe } from '@/features/auth';
 import { PageHeader } from '@/features/shell';
@@ -40,7 +40,7 @@ export function PeoplePageContent() {
         </Button>
       </PageHeader>
 
-      <ul aria-label="Members" className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
+      <ul ref={listMotion} aria-label="Members" className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
         {members.data.map((member) => (
           <li key={member.id} className={rowStyles}>
             <Avatar name={member.name} className="h-10 w-10" />
@@ -75,7 +75,7 @@ export function PeoplePageContent() {
         {!invitations.data && <ErrorMessage error={invitations.error} onRetry={() => invitations.refetch()} />}
         {invitations.data?.length === 0 && <p className="text-sm text-text-muted">No open invites.</p>}
         {invitations.data && invitations.data.length > 0 && (
-          <ul aria-label="Open invites" className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
+          <ul ref={listMotion} aria-label="Open invites" className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
             {invitations.data.map((invitation) => {
               const expiresAt = new Date(invitation.expiresAt);
               return (
