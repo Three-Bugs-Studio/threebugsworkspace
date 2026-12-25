@@ -28,8 +28,8 @@ export class PrismaProjectRepository implements IProjectRepository {
     return raw ? this.mapToDomain(raw) : null;
   }
 
-  async findBySlug(slug: string): Promise<ProjectEntity | null> {
-    const raw = await this.prisma.project.findUnique({ where: { slug } });
+  async findBySlug(organizationId: string, slug: string): Promise<ProjectEntity | null> {
+    const raw = await this.prisma.project.findUnique({ where: { organizationId_slug: { organizationId, slug } } });
     return raw ? this.mapToDomain(raw) : null;
   }
 
