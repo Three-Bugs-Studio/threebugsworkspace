@@ -10,6 +10,8 @@ interface Question {
   text?: string;
   /** The word on the button that says yes. */
   action: string;
+  /** The word on the button that says no. */
+  cancel?: string;
   variant?: ButtonProps['variant'];
 }
 
@@ -37,7 +39,7 @@ export function ConfirmHost() {
     <Dialog title={question.title} description={question.text} onClose={() => answer(false)}>
       <div className="flex flex-wrap justify-end gap-3">
         <Button type="button" variant="secondary" onClick={() => answer(false)}>
-          Cancel
+          {question.cancel ?? 'Cancel'}
         </Button>
         <Button type="button" variant={question.variant ?? 'danger'} onClick={() => answer(true)}>
           {question.action}
