@@ -37,6 +37,19 @@ export default function TermsPage() {
           How we treat personal data is on the <Link href="/privacy">privacy page</Link>.
         </p>
       </LegalSection>
+      <LegalSection title="Paid plans">
+        <p>
+          The free plan costs nothing. Paid plans are not open yet. The prices are on the{' '}
+          <Link href="/#pricing">homepage</Link>.
+        </p>
+        <p>
+          When they open, Paddle.com sells them for us as the merchant of record. This means that Paddle takes the
+          payment, adds the tax and sends the invoice. A paid plan renews by itself until you cancel it.
+        </p>
+        <p>
+          You can get your money back within 14 days. See the <Link href="/refunds">refunds page</Link>.
+        </p>
+      </LegalSection>
       <LegalSection title="What is not allowed">
         <ul>
           <li>Breaking the law, or harming or harassing others.</li>
