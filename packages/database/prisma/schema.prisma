@@ -143,7 +143,7 @@ model User {
   sentChatMessages     ChatMessage[]      @relation("ChatAuthor")
   receivedChatMessages ChatMessage[]      @relation("ChatRecipient")
   chatReads            ChatRead[]
-  /// Sessions from before this moment are over.
+  /// Sessions from before this moment are over. Also set by "Log out everywhere".
   passwordChangedAt    DateTime?
   /// Empty: use the time zone of the organization.
   timezone             String?
