@@ -98,8 +98,8 @@ function AcceptForm({ token, invitation: { email, hasAccount }, isLoggedIn }: Ac
           />
         </Field>
       )}
-      <Button type="submit" disabled={accept.isPending} className="w-full">
-        {accept.isPending ? 'Joining…' : !isLoggedIn && hasAccount ? 'Sign in and join' : 'Join'}
+      <Button type="submit" isLoading={accept.isPending} className="w-full">
+        {!isLoggedIn && hasAccount ? 'Sign in and join' : 'Join'}
       </Button>
       {!isLoggedIn && hasAccount && (
         <p className="text-sm text-text-muted">
