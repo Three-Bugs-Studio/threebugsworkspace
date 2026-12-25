@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Frequency, RecurringTaskDto, UserRole } from '@threebugs/types';
 import { dayIn } from '@threebugs/utils';
-import { Button, checkboxStyles, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, checkboxStyles, confirm, Dialog, ErrorMessage, Field, inputStyles, listMotion } from '@threebugs/ui';
 import { useFormats, useMe } from '@/features/auth';
 import {
   useCreateRecurringTask,
@@ -49,8 +49,8 @@ export function RecurringDialog({ projectId, onClose }: { projectId: string; onC
     create.mutate({ ...values, assigneeId: values.assigneeId || undefined }, { onSuccess: () => setValues(empty) });
   };
 
-  const handleDelete = (template: RecurringTaskDto) => {
-    if (window.confirm(`Delete "${template.title}"? The tasks it created stay.`)) {
+  const handleDelete = async (template: RecurringTaskDto) => {
+    if (await confirm({ title: `Delete "${template.title}"?`, text: 'The tasks it created stay.', action: 'Delete' })) {
       remove.mutate(template.id);
     }
   };
@@ -62,7 +62,7 @@ export function RecurringDialog({ projectId, onClose }: { projectId: string; onC
         {templates?.length === 0 && (
           <p className="text-sm text-text-muted">Nothing repeats yet. The task is added to the board on each day.</p>
         )}
-        <ul className="divide-y divide-line">
+        <ul ref={listMotion} className="divide-y divide-line">
           {templates?.map((template) => (
             <li key={template.id} className="flex flex-wrap items-center gap-3 py-3">
               <div className="min-w-0 flex-1 basis-full sm:basis-48">
@@ -149,7 +149,7 @@ export function RecurringDialog({ projectId, onClose }: { projectId: string; onC
             <Button type="button" variant="secondary" onClick={onClose}>
               Close
             </Button>
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" isLoading={create.isPending}>
               Add
             </Button>
           </div>
