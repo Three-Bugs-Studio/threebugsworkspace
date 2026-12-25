@@ -53,8 +53,8 @@ export const RegisterForm: React.FC = () => {
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
-        <Button type="submit" disabled={register.isPending} className="w-full">
-          {register.isPending ? 'Creating account…' : 'Create account'}
+        <Button type="submit" isLoading={register.isPending} className="w-full">
+          Create account
         </Button>
       </form>
 
