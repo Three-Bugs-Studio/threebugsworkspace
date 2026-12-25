@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useDeferredValue, useState } from 'react';
-import { ChevronUp } from 'lucide-react';
+import { CaretUpIcon } from '@phosphor-icons/react/ssr';
 import { IdeaDto, IdeaStatus } from '@threebugs/types';
 import { Button, cn, EmptyState, ErrorMessage, inputStyles, Loading } from '@threebugs/ui';
 import { useCanManagePeople } from '@/features/auth';
@@ -81,7 +81,7 @@ export function IdeasPageContent() {
                       idea.hasVoted && 'border-brand-orange bg-brand-orange/10 text-brand-orange',
                     )}
                   >
-                    <ChevronUp aria-hidden className="h-4 w-4" />
+                    <CaretUpIcon weight="bold" aria-hidden className="h-4 w-4" />
                     {idea.votes}
                   </button>
                   <div className="min-w-0 flex-1">
