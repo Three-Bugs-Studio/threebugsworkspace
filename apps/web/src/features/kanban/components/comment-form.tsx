@@ -68,7 +68,6 @@ export function CommentForm({ projectId, taskId, comment, people, onDone }: Comm
               type="button"
               variant="secondary"
               size="sm"
-              className="normal-case"
               onClick={() => mention(name)}
             >
               @{name}
