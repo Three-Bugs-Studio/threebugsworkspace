@@ -9,7 +9,7 @@ export function ProjectsPageContent() {
       <PageHeader label="Work" title="Projects">
         <NewProjectButton />
       </PageHeader>
-      <ProjectList limit={12} showPages />
+      <ProjectList limit={12} />
     </>
   );
 }
