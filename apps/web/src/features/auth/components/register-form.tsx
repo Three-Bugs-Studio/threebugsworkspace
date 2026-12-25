@@ -58,6 +58,18 @@ export const RegisterForm: React.FC = () => {
         </Button>
       </form>
 
+      <p className="text-center text-xs text-text-muted">
+        By creating an account, also with Google or GitHub, you agree to the{' '}
+        <Link href="/terms" className="underline hover:text-text-light">
+          terms
+        </Link>{' '}
+        and the{' '}
+        <Link href="/privacy" className="underline hover:text-text-light">
+          privacy page
+        </Link>
+        .
+      </p>
+
       <p className="text-center text-sm text-text-muted">
         Already have an account?{' '}
         <Link href="/login" className="inline-block py-2 font-medium text-brand-orange hover:underline">
