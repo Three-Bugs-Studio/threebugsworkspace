@@ -3,7 +3,7 @@
 import React, { useDeferredValue, useState } from 'react';
 import { CaretUpIcon } from '@phosphor-icons/react/ssr';
 import { IdeaDto, IdeaStatus } from '@threebugs/types';
-import { Button, cn, EmptyState, ErrorMessage, inputStyles, Loading } from '@threebugs/ui';
+import { Button, cn, confirm, EmptyState, ErrorMessage, inputStyles, listMotion, Loading } from '@threebugs/ui';
 import { useCanManagePeople } from '@/features/auth';
 import { PageHeader } from '@/features/shell';
 import { useDeleteIdea, useIdeas, useSetIdeaStatus, useToggleVote } from '../hooks/use-ideas';
@@ -27,8 +27,8 @@ export function IdeasPageContent() {
   const remove = useDeleteIdea();
   const [isCreating, setIsCreating] = useState(false);
 
-  const handleDelete = (idea: IdeaDto) => {
-    if (window.confirm(`Delete the idea "${idea.title}" and its votes? This cannot be undone.`)) {
+  const handleDelete = async (idea: IdeaDto) => {
+    if (await confirm({ title: `Delete "${idea.title}"?`, text: 'Its votes are deleted too. This cannot be undone.', action: 'Delete' })) {
       remove.mutate(idea.id);
     }
   };
@@ -67,7 +67,7 @@ export function IdeasPageContent() {
               {STATUS[status].label}
               <span className="text-sm font-normal text-text-muted">{group.length}</span>
             </h2>
-            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
+            <ul ref={listMotion} className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
               {group.map((idea) => (
                 <li key={idea.id} className="flex items-start gap-4 p-4 sm:p-6">
                   <button
@@ -82,7 +82,7 @@ export function IdeasPageContent() {
                     )}
                   >
                     <CaretUpIcon weight="bold" aria-hidden className="h-4 w-4" />
-                    {idea.votes}
+                    <span key={idea.votes} className="tick">{idea.votes}</span>
                   </button>
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-sm font-medium">{idea.title}</p>
