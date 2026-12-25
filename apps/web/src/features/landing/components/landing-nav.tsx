@@ -9,13 +9,14 @@ import { CONTACT_EMAIL, GITHUB_URL, PAGE_LINKS, SOURCE_URL, STUDIO_URL } from '.
 import { ThemeSwitch } from './theme-switch';
 
 const CARDS = [
-  { title: 'Product', links: PAGE_LINKS.slice(0, 4) },
+  { title: 'Product', links: PAGE_LINKS.slice(0, 5) },
   {
     title: 'Help',
     links: [
-      ...PAGE_LINKS.slice(4),
+      ...PAGE_LINKS.slice(5),
       { href: '/privacy', label: 'Privacy', hint: 'What we save and why' },
       { href: '/terms', label: 'Terms', hint: 'The rules in plain words' },
+      { href: '/refunds', label: 'Refunds', hint: 'Your money back within 14 days' },
       { href: SOURCE_URL, label: 'Source code', hint: 'Read it or run your own copy' },
     ],
   },
