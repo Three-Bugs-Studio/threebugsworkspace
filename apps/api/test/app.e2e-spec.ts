@@ -151,6 +151,7 @@ describe('API', () => {
       R2_ENDPOINT: `http://127.0.0.1:${await listen(files)}`,
       R2_ACCESS_KEY_ID: 'test',
       R2_SECRET_ACCESS_KEY: 'test',
+      CLIENT_IP_HEADER: 'cf-connecting-ip',
     });
     api.stdout!.on('data', (chunk) => (output += chunk));
     api.stderr!.on('data', (chunk) => (output += chunk));
@@ -196,6 +197,16 @@ describe('API', () => {
       expect((await asBob('GET', `/projects/${projectId}`)).status).toBe(404);
       expect((await asBob('PATCH', `/projects/${projectId}`, { name: 'Stolen' })).status).toBe(404);
       expect((await asBob('DELETE', `/projects/${projectId}`)).status).toBe(404);
+    });
+
+    it('lets each studio use the same project name once', async () => {
+      const body = { name: `Website ${run}` };
+      const project = await call('POST', '/projects', { as: bob, body });
+      expect(project.status).toBe(201);
+      expect((await call('POST', '/projects', { as: bob, body })).status).toBe(409);
+      const other = await call('POST', '/projects', { as: bob, body: { name: 'Other' } });
+      expect((await call('PATCH', `/projects/${other.body.id}`, { as: bob, body })).status).toBe(409);
+      for (const { id } of [project.body, other.body]) await call('DELETE', `/projects/${id}`, { as: bob });
     });
 
     it('keeps tasks apart', async () => {
@@ -1636,14 +1647,16 @@ describe('API', () => {
       expect(callback.status).toBe(401);
     });
 
-    it('blocks password guessing', async () => {
+    it('blocks password guessing, but nobody else behind the same proxy', async () => {
+      const guess = async (visitor: string) => {
+        const headers = { 'cf-connecting-ip': visitor, 'x-forwarded-for': `${visitor}, 172.70.1.1` };
+        return (await call('POST', '/auth/login', { headers, body: { email: alice.user.email, password: 'wrong' } })).status;
+      };
       const statuses: number[] = [];
-      for (let i = 0; i <= AUTH_LIMIT; i++) {
-        const { status } = await call('POST', '/auth/login', { body: { email: alice.user.email, password: `wrong-${i}` } });
-        statuses.push(status);
-      }
+      for (let i = 0; i <= AUTH_LIMIT; i++) statuses.push(await guess('203.0.113.1'));
       expect(statuses).toContain(401);
       expect(statuses[AUTH_LIMIT]).toBe(429);
+      expect(await guess('203.0.113.2')).toBe(401);
     });
   });
 });
