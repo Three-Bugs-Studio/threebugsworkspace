@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { SsoDto, SsoInput } from '@threebugs/types';
-import { Button, checkboxStyles, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, confirm, ErrorMessage, Field, inputStyles, switchStyles, toast } from '@threebugs/ui';
+import { CopyField } from '@/components/copy-field';
 import { useDeleteSso, useSaveSso, useSso } from '../hooks/use-integrations';
 import { Section } from './section';
 
@@ -31,12 +32,6 @@ export function SsoSection() {
   );
 }
 
-const CopyField = ({ label, value }: { label: string; value: string }) => (
-  <Field label={label}>
-    <input readOnly value={value} onFocus={(event) => event.target.select()} className={inputStyles} />
-  </Field>
-);
-
 function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }) {
   const save = useSaveSso();
   const remove = useDeleteSso();
@@ -49,8 +44,8 @@ function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }
       setValues((current) => ({ ...current, [name]: event.target.value })),
     className: inputStyles,
   });
-  const handleDelete = () => {
-    if (window.confirm('Remove the company login? People without a password must reset it to get back in.')) {
+  const handleDelete = async () => {
+    if (await confirm({ title: 'Remove the company login?', text: 'People without a password must reset it to get back in.', action: 'Remove' })) {
       remove.mutate(undefined, { onSuccess: () => setValues(EMPTY) });
     }
   };
@@ -59,7 +54,7 @@ function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate(values);
+        save.mutate(values, { onSuccess: () => toast('Company login saved') });
       }}
       className="space-y-4"
     >
@@ -108,26 +103,22 @@ function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }
       <label className="flex cursor-pointer items-start gap-3 text-sm">
         <input
           type="checkbox"
+          role="switch"
           checked={values.isRequired}
           onChange={(event) => setValues((current) => ({ ...current, isRequired: event.target.checked }))}
-          className={checkboxStyles}
+          className={switchStyles}
         />
         Admins and members must use the company login. Owners can still use their password. Test the login before you
         switch this on.
       </label>
 
       <ErrorMessage error={save.error ?? remove.error} />
-      {save.isSuccess && (
-        <p role="status" className="text-sm text-emerald-300">
-          Saved.
-        </p>
-      )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={isBusy}>
-          {save.isPending ? 'Saving…' : 'Save'}
+        <Button type="submit" isLoading={save.isPending} disabled={isBusy}>
+          Save
         </Button>
         {connection && (
-          <Button type="button" variant="danger" disabled={isBusy} onClick={handleDelete}>
+          <Button type="button" variant="danger" isLoading={remove.isPending} disabled={isBusy} onClick={handleDelete}>
             Remove
           </Button>
         )}
