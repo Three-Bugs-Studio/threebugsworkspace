@@ -34,8 +34,8 @@ export function ForgotPasswordForm() {
               className={inputStyles}
             />
           </Field>
-          <Button type="submit" disabled={send.isPending} className="w-full">
-            {send.isPending ? 'Sending…' : 'Send me a link'}
+          <Button type="submit" isLoading={send.isPending} className="w-full">
+            Send me a link
           </Button>
         </form>
       )}
