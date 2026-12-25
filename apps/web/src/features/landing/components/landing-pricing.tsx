@@ -1,48 +1,55 @@
 import React from 'react';
 import Link from 'next/link';
 import { CheckCircleIcon, InfinityIcon, MinusIcon } from '@phosphor-icons/react/ssr';
+import { ALL_PLANS, Extra, Plan, PLANS } from '@threebugs/types';
 import { buttonStyles, cn } from '@threebugs/ui';
+import { formatLimit } from '@/features/billing/format-limit';
 import { SectionLabel } from './section-label';
 
-const PLANS = [
-  { name: 'Free', price: '$0', projects: '3 projects', text: 'For your first clients.' },
-  { name: 'Starter', price: '$8', projects: '10 projects', text: 'For small studios.' },
-  { name: 'Pro', price: '$16', projects: '30 projects', text: 'For busy studios.' },
-  { name: 'Unlimited', price: '$50', projects: 'Unlimited projects', text: 'For big studios.' },
-];
+const TEXTS: Record<Plan, string> = {
+  [Plan.FREE]: 'For your first clients.',
+  [Plan.STARTER]: 'For small studios.',
+  [Plan.PRO]: 'For busy studios.',
+  [Plan.UNLIMITED]: 'For big studios.',
+};
+
+const everyPlan = ALL_PLANS.map(() => true);
+/** Yes or no for each plan. */
+const plansWith = (extra: Extra) => ALL_PLANS.map((plan) => PLANS[plan].extras.includes(extra));
 
 /** The values are in the order of the plans. */
 const GROUPS: { title: string; rows: { name: string; hint?: string; values: (string | boolean)[] }[] }[] = [
   {
     title: 'Room to work',
     rows: [
-      { name: 'Projects at the same time', hint: 'Finished projects do not count.', values: ['3', '10', '30', 'Unlimited'] },
-      { name: 'Unlimited tasks', values: [true, true, true, true] },
-      { name: 'Unlimited team members', values: [true, true, true, true] },
-      { name: 'Unlimited clients', values: [true, true, true, true] },
+      { name: 'Projects at the same time', hint: 'Finished projects do not count.', values: ALL_PLANS.map((plan) => String(PLANS[plan].maxProjects ?? 'Unlimited')) },
+      { name: 'Unlimited tasks', values: everyPlan },
+      { name: 'Unlimited team members', values: everyPlan },
+      { name: 'Unlimited clients', values: everyPlan },
     ],
   },
   {
     title: 'Every day',
     rows: [
-      { name: 'Board, timeline and recurring tasks', values: [true, true, true, true] },
-      { name: 'Client approvals', values: [true, true, true, true] },
-      { name: 'Tickets with drawings, and ideas', values: [true, true, true, true] },
-      { name: 'Team chat', values: [true, true, true, true] },
-      { name: 'GitHub, Vercel and Netlify', values: [true, true, true, true] },
+      { name: 'Board, timeline and recurring tasks', values: everyPlan },
+      { name: 'Client approvals', values: everyPlan },
+      { name: 'Tickets with drawings, and ideas', values: everyPlan },
+      { name: 'Team chat', values: everyPlan },
+      { name: 'GitHub, Vercel and Netlify', values: everyPlan },
     ],
   },
   {
     title: 'For growing studios',
     rows: [
-      { name: 'Analytics', hint: 'How long work takes, and where it waits.', values: [false, true, true, true] },
-      { name: 'Slack messages', values: [false, true, true, true] },
-      { name: 'Audit log', hint: 'Who changed what, ready to export.', values: [false, false, true, true] },
-      { name: 'Company login', hint: 'One login for all your tools (SAML).', values: [false, false, false, true] },
+      { name: 'Analytics', hint: 'How long work takes, and where it waits.', values: plansWith(Extra.ANALYTICS) },
+      { name: 'Slack messages', values: plansWith(Extra.SLACK) },
+      { name: 'Audit log', hint: 'Who changed what, ready to export.', values: plansWith(Extra.AUDIT_LOG) },
+      { name: 'Company login', hint: 'One login for all your tools (SAML).', values: plansWith(Extra.COMPANY_LOGIN) },
     ],
   },
 ];
 
+/** One cell of the table: a text, or an icon for yes and no. */
 function Value({ value }: { value: string | boolean }) {
   if (typeof value === 'string' && value !== 'Unlimited') return value;
   const Icon = value === 'Unlimited' ? InfinityIcon : value ? CheckCircleIcon : MinusIcon;
@@ -54,6 +61,7 @@ function Value({ value }: { value: string | boolean }) {
   );
 }
 
+/** The plans on the homepage. Prices and limits come from the shared list. */
 export function LandingPricing() {
   return (
     <section id="pricing" className="scroll-mt-16 border-t border-line">
@@ -68,8 +76,9 @@ export function LandingPricing() {
         </p>
 
         <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PLANS.map(({ name, price, projects, text }) => {
-            const isMain = name === 'Pro';
+          {ALL_PLANS.map((plan) => {
+            const { name, price, maxProjects } = PLANS[plan];
+            const isMain = plan === Plan.PRO;
             return (
               <article
                 key={name}
@@ -80,18 +89,18 @@ export function LandingPricing() {
               >
                 <div className="flex min-h-6 items-center justify-between gap-2">
                   <h3 className="text-lg font-semibold">{name}</h3>
-                  {name !== 'Free' && (
+                  {plan !== Plan.FREE && (
                     <span className="whitespace-nowrap rounded-full bg-brand-orange px-2.5 py-1 text-xs font-semibold text-black">
                       Coming soon
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-sm opacity-75">{text}</p>
+                <p className="mt-1 text-sm opacity-75">{TEXTS[plan]}</p>
                 <p className="mt-8">
-                  <span className="text-5xl font-semibold tracking-tight">{price}</span>
+                  <span className="text-5xl font-semibold tracking-tight">${price}</span>
                   <span className="text-sm opacity-75"> / month</span>
                 </p>
-                <p className="mb-6 mt-3 text-sm font-medium">{projects}</p>
+                <p className="mb-6 mt-3 text-sm font-medium">{formatLimit(maxProjects)}</p>
                 <Link href="/register" className={cn(buttonStyles(isMain ? 'primary' : 'secondary'), 'mt-auto')}>
                   Start free
                 </Link>
@@ -107,9 +116,9 @@ export function LandingPricing() {
               <th scope="col" className="w-[28%] sm:w-2/5">
                 <span className="sr-only">Feature</span>
               </th>
-              {PLANS.map(({ name }) => (
-                <th key={name} scope="col" className="text-center font-semibold">
-                  {name}
+              {ALL_PLANS.map((plan) => (
+                <th key={plan} scope="col" className="text-center font-semibold">
+                  {PLANS[plan].name}
                 </th>
               ))}
             </tr>
@@ -119,7 +128,7 @@ export function LandingPricing() {
               <tr>
                 <th
                   scope="colgroup"
-                  colSpan={PLANS.length + 1}
+                  colSpan={ALL_PLANS.length + 1}
                   className="pb-3 pt-8 font-mono text-xs font-medium uppercase tracking-widest text-text-muted"
                 >
                   {title}
@@ -132,7 +141,7 @@ export function LandingPricing() {
                     {hint && <span className="mt-0.5 block text-xs font-normal text-text-muted">{hint}</span>}
                   </th>
                   {values.map((value, index) => (
-                    <td key={PLANS[index].name} className="py-4 text-center text-sm">
+                    <td key={ALL_PLANS[index]} className="py-4 text-center text-sm">
                       <Value value={value} />
                     </td>
                   ))}
