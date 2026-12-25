@@ -84,7 +84,7 @@ export function NewTicketDialog({ onClose, onCreated }: NewTicketDialogProps) {
                 Take a screenshot
               </Button>
             )}
-            <label className={cn(buttonStyles('secondary', 'sm'), 'cursor-pointer focus-within:border-brand-orange')}>
+            <label className={cn(buttonStyles('secondary', 'sm'), 'cursor-pointer focus-within:border-brand-orange focus-within:ring-1 focus-within:ring-brand-orange')}>
               Choose a picture
               <input
                 type="file"
