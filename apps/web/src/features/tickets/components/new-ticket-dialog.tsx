@@ -2,7 +2,8 @@
 
 import React, { useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Button, buttonStyles, cn, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { FileDrop } from '@/components/file-drop';
 import { useProjects } from '@/features/projects';
 import { canCapture, captureScreen, readPicture } from '../capture-screen';
 import { useCreateTicket } from '../hooks/use-tickets';
@@ -78,24 +79,13 @@ export function NewTicketDialog({ onClose, onCreated }: NewTicketDialogProps) {
         {picture.data ? (
           <PictureEditor picture={picture.data} canvasRef={canvas} onRemove={picture.reset} />
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="space-y-3">
             {canCapture() && (
               <Button type="button" variant="secondary" size="sm" onClick={() => picture.mutate(undefined)}>
                 Take a screenshot
               </Button>
             )}
-            <label className={cn(buttonStyles('secondary', 'sm'), 'cursor-pointer focus-within:border-brand-orange focus-within:ring-1 focus-within:ring-brand-orange')}>
-              Choose a picture
-              <input
-                type="file"
-                accept="image/*"
-                onChange={({ target }) => {
-                  if (target.files?.[0]) picture.mutate(target.files[0]);
-                  target.value = '';
-                }}
-                className="sr-only"
-              />
-            </label>
+            <FileDrop label="Choose or drop a picture" onFile={(file) => picture.mutate(file)} className="py-6" />
           </div>
         )}
 
@@ -107,8 +97,8 @@ export function NewTicketDialog({ onClose, onCreated }: NewTicketDialogProps) {
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={create.isPending || !body.trim()}>
-            {create.isPending ? 'Sending…' : 'Send'}
+          <Button type="submit" isLoading={create.isPending} disabled={!body.trim()}>
+            Send
           </Button>
         </div>
       </form>
