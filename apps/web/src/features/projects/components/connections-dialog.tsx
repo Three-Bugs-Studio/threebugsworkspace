@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { CONNECTION_PROVIDERS, ConnectionDto, ConnectionProvider } from '@threebugs/types';
-import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Badge, Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { useConnections, useDeleteConnection, useSaveConnection } from '../hooks/use-connections';
 
 const TEXTS: Record<ConnectionProvider, { name: string; use: string; steps: string }> = {
@@ -41,11 +41,6 @@ export function ConnectionsDialog({ projectId, onClose }: { projectId: string; o
               connection={data.find((row) => row.provider === provider)}
             />
           ))}
-      </div>
-      <div className="mt-6 flex justify-end">
-        <Button type="button" variant="secondary" onClick={onClose}>
-          Close
-        </Button>
       </div>
     </Dialog>
   );
@@ -93,13 +88,13 @@ function Connection({ projectId, provider, connection }: ConnectionProps) {
   };
 
   return (
-    <section aria-label={name} className="space-y-3 border-t border-line pt-5 first:border-t-0 first:pt-0">
+    <section aria-label={name} className="space-y-4 border-t border-line pt-6 first:border-t-0 first:pt-0">
       <h3 className="flex items-center gap-3 font-semibold">
         {name}
-        {connection && <span className="font-mono text-xs uppercase text-emerald-300">Connected</span>}
+        {connection && <Badge tone="green">Connected</Badge>}
       </h3>
       <p className="text-sm text-text-muted">{use}</p>
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} className="space-y-4">
         {provider === 'GITHUB' && (
           <>
             <Field label="Repository">
