@@ -7,7 +7,11 @@
   --bg-card: #121212;
   --text-light: #F5F5F3;
   --text-muted: #C0C0C5;
-  --line: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.12);
+  /* The edge of something to type in or press needs a contrast of 3 to 1. */
+  --field: rgba(255, 255, 255, 0.38);
+  --focus: #FF6A00;
+  color-scheme: dark;
   --grid: rgba(255, 255, 255, 0.03);
   --scrollbar: #262626;
 }
@@ -18,7 +22,10 @@
   --bg-card: #FFFFFF;
   --text-light: #141414;
   --text-muted: #55555C;
-  --line: rgba(0, 0, 0, 0.16);
+  --line: rgba(0, 0, 0, 0.14);
+  --field: rgba(0, 0, 0, 0.46);
+  --focus: #B84300;
+  color-scheme: light;
   --grid: rgba(0, 0, 0, 0.04);
   --scrollbar: #BDBDBD;
   /* The status colors are pastel for a dark page. Text needs darker ones here. */
@@ -48,6 +55,7 @@
   --color-text-light: var(--text-light);
   --color-text-muted: var(--text-muted);
   --color-line: var(--line);
+  --color-field: var(--field);
 }
 
 /* Base resets */
@@ -71,7 +79,8 @@ body {
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -80,7 +89,7 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: var(--scrollbar);
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -123,40 +132,24 @@ body {
                     linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
 }
 
-@keyframes retro-click-press {
-  0% {
-    transform: scale(1);
-  }
-  40% {
-    transform: scale(0.93) translateY(1px);
-    filter: brightness(1.15) contrast(1.05);
-  }
-  100% {
-    transform: scale(1);
-  }
+a, button, select, input, textarea, summary {
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
-a, button, select, [role="button"], .interactive {
-  transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275), 
-              filter 0.15s ease, 
-              border-color 0.15s ease, 
-              box-shadow 0.15s ease, 
-              background-color 0.15s ease;
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-a:active, 
-button:active, 
-select:active, 
-[role="button"]:active, 
-.interactive:active {
-  animation: retro-click-press 0.14s cubic-bezier(0.175, 0.885, 0.32, 1.4) forwards !important;
-}
-
-a:focus-visible,
-button:focus-visible,
-[role="button"]:focus-visible {
-  outline: 2px dashed #FF6A00 !important;
-  outline-offset: 3px;
+/* The same arrow in every browser. */
+select {
+  appearance: none;
+  padding-right: 2.25rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23888890' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+  text-overflow: ellipsis;
 }
 
 @media (prefers-reduced-motion: no-preference) {
