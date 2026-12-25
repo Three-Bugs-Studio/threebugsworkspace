@@ -6,6 +6,4 @@ export interface JwtPayload {
   role: UserRole;
   organizationId?: string | null;
   workspaceId?: string | null;
-  /** Added on each request, not part of the token. */
-  isSuspended?: boolean;
 }
