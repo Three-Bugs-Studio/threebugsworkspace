@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ErrorMessage } from '@threebugs/ui';
+import { checkboxStyles, ErrorMessage } from '@threebugs/ui';
 import { useProjects } from '@/features/projects';
 
 interface ProjectPickerProps {
@@ -15,7 +15,7 @@ export function ProjectPicker({ selected, onChange }: ProjectPickerProps) {
 
   return (
     <fieldset>
-      <legend className="mb-1.5 font-mono text-xs uppercase tracking-wider text-text-muted">
+      <legend className="mb-2 text-sm font-medium">
         Projects this client can see
       </legend>
       {isPending && <p role="status" className="text-sm text-text-muted">Loading projects…</p>}
@@ -24,16 +24,16 @@ export function ProjectPicker({ selected, onChange }: ProjectPickerProps) {
         <p className="text-sm text-text-muted">You have no projects yet. Create one first, then share it here.</p>
       )}
       {data && data.data.length > 0 && (
-        <div className="max-h-48 space-y-1 overflow-y-auto rounded-sm border border-line bg-bg-dark p-2">
+        <div className="max-h-56 overflow-y-auto rounded-md border border-field bg-bg-dark p-2">
           {data.data.map(({ id, name }) => (
-            <label key={id} className="flex cursor-pointer items-center gap-3 rounded-sm px-2 py-1.5 text-sm hover:bg-white/5">
+            <label key={id} className="flex cursor-pointer items-center min-h-11 gap-3 rounded-md px-2 py-2 text-sm sm:min-h-10 hover:bg-white/5">
               <input
                 type="checkbox"
                 checked={selected.includes(id)}
                 onChange={(event) =>
                   onChange(event.target.checked ? [...selected, id] : selected.filter((other) => other !== id))
                 }
-                className="h-4 w-4 shrink-0 accent-brand-orange"
+                className={checkboxStyles}
               />
               <span className="min-w-0 break-words">{name}</span>
             </label>
