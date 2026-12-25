@@ -198,7 +198,7 @@ model RefreshToken {
 model Project {
   id             String              @id @default(uuid())
   name           String
-  slug           String              @unique
+  slug           String
   description    String?
   status         ProjectStatus       @default(ACTIVE)
   organizationId String
@@ -216,6 +216,7 @@ model Project {
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
+  @@unique([organizationId, slug])
   @@index([organizationId, createdAt])
   @@index([workspaceId])
   @@map("tb_projects")

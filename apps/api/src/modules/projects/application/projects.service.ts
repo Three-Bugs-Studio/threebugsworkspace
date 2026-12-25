@@ -24,7 +24,7 @@ export class ProjectsService {
     }
 
     const slug = slugify(dto.name);
-    const existing = await this.projectRepository.findBySlug(slug);
+    const existing = await this.projectRepository.findBySlug(tenant.organizationId, slug);
     if (existing) {
       throw new ConflictException(`Project with slug '${slug}' already exists`);
     }
@@ -90,7 +90,7 @@ export class ProjectsService {
     if (dto.name) {
       const newSlug = slugify(dto.name);
       if (newSlug !== project.slug) {
-        const existing = await this.projectRepository.findBySlug(newSlug);
+        const existing = await this.projectRepository.findBySlug(tenant.organizationId, newSlug);
         if (existing && existing.id !== id) {
           throw new ConflictException(`Project with slug '${newSlug}' already exists`);
         }
