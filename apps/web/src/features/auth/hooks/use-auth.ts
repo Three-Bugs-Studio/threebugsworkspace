@@ -46,9 +46,9 @@ export function useRegister() {
   return useMutation({ mutationFn: api.auth.register, onSuccess: useStartSession() });
 }
 
-export function useLogout() {
-  return useMutation({
-    mutationFn: api.auth.logout,
+export function useLogout(isEverywhere = false) {
+  return useMutation<unknown>({
+    mutationFn: isEverywhere ? api.auth.logoutEverywhere : api.auth.logout,
     // A full page load drops everything the last user had in memory.
     onSuccess: () => window.location.assign('/login'),
   });
