@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { env } from './core/env';
+import { HealthController } from './core/health.controller';
 import { PrismaModule } from './core/prisma/prisma.module';
 import { EventBusService } from './core/event-bus/event-bus.service';
 import { ProjectsModule } from './modules/projects/projects.module';
@@ -45,6 +46,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     AuditModule,
     DashboardModule,
   ],
+  controllers: [HealthController],
   providers: [
     EventBusService,
     {
