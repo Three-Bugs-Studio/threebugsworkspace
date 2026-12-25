@@ -54,7 +54,7 @@ export function DayChart({ title, description, days, kind }: DayChartProps) {
   };
 
   return (
-    <section aria-label={title} className="min-w-0 border border-line bg-bg-card p-4 sm:p-6">
+    <section aria-label={title} className="min-w-0 rounded-lg border border-line bg-bg-card p-4 sm:p-6">
       <h2 className="font-semibold">{title}</h2>
       <p className="mt-1 text-sm text-text-muted">{description}</p>
       {!isBars && (
@@ -69,7 +69,7 @@ export function DayChart({ title, description, days, kind }: DayChartProps) {
       )}
 
       <div className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
-        <div className="relative h-48 w-8 text-right font-mono text-[11px] text-text-muted">
+        <div className="relative h-48 w-8 text-right text-xs text-text-muted">
           {ticks.map((tick) => (
             <span key={tick} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(tick / top) * 100}%` }}>
               {tick}
@@ -116,7 +116,7 @@ export function DayChart({ title, description, days, kind }: DayChartProps) {
             <div
               role="status"
               className={cn(
-                'pointer-events-none absolute top-0 z-10 whitespace-nowrap border border-line bg-bg-dark px-3 py-2 text-xs',
+                'pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-md border border-line bg-bg-dark px-3 py-2 text-xs',
                 active > days.length / 2 ? '-translate-x-full' : 'translate-x-2',
               )}
               style={{ left: `${((active + 0.5) / days.length) * 100}%` }}
@@ -141,7 +141,7 @@ export function DayChart({ title, description, days, kind }: DayChartProps) {
             </div>
           )}
         </div>
-        <div className="col-start-2 mt-2 flex justify-between font-mono text-[11px] text-text-muted">
+        <div className="col-start-2 mt-2 flex justify-between text-xs text-text-muted">
           {labels.map((index) => (
             <span key={index}>{formats.day(days[index].date)}</span>
           ))}
