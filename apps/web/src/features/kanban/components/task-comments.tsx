@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { ProjectPersonDto } from '@threebugs/types';
-import { Button, ErrorMessage } from '@threebugs/ui';
+import { Button, confirm, ErrorMessage, listMotion } from '@threebugs/ui';
 import { useCanManagePeople, useMe, useFormats } from '@/features/auth';
 import { useDeleteComment, useTaskComments } from '../hooks/use-tasks';
 import { CommentForm } from './comment-form';
@@ -22,8 +22,8 @@ export function TaskComments({ projectId, taskId, people }: TaskCommentsProps) {
   const remove = useDeleteComment(projectId, taskId);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('Delete this comment? This cannot be undone.')) {
+  const handleDelete = async (id: string) => {
+    if (await confirm({ title: 'Delete this comment?', text: 'This cannot be undone.', action: 'Delete' })) {
       remove.mutate(id);
     }
   };
@@ -34,7 +34,7 @@ export function TaskComments({ projectId, taskId, people }: TaskCommentsProps) {
       <ErrorMessage error={error} onRetry={() => refetch()} />
       <ErrorMessage error={remove.error} />
       {comments?.length === 0 && <p className="text-sm text-text-muted">No comments yet.</p>}
-      <ul className="space-y-4">
+      <ul ref={listMotion} className="space-y-4">
         {comments?.map((comment) => (
           <li key={comment.id} className="rounded-lg bg-white/5 px-4 py-3">
             <p className="mb-1 text-xs text-text-muted">
