@@ -48,11 +48,11 @@ export function NotificationBell() {
         type="button"
         {...popoverButton}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-        className={cn(buttonStyles('secondary', 'sm'), 'relative')}
+        className={cn(buttonStyles('ghost', 'sm'), 'relative w-11 px-0')}
       >
-        <Bell aria-hidden className="h-4 w-4" />
+        <Bell aria-hidden className="h-5 w-5" />
         {unread > 0 && (
-          <span className="rounded-full bg-brand-orange px-1.5 text-black">{unread > 99 ? '99+' : unread}</span>
+          <span className="absolute right-0 top-0 rounded-full bg-brand-orange px-1.5 text-xs text-black">{unread > 99 ? '99+' : unread}</span>
         )}
       </button>
       <div
@@ -62,7 +62,7 @@ export function NotificationBell() {
         role="region"
         aria-label="Notifications"
         onScroll={handleScroll}
-        className="inset-x-4 bottom-auto top-20 m-0 max-h-[70vh] w-auto overflow-y-auto border border-line bg-bg-card p-4 text-text-light md:left-64 md:bottom-4 md:right-auto md:top-auto md:w-96"
+        className="inset-x-2 bottom-auto top-16 m-0 max-h-[75vh] w-auto overflow-y-auto rounded-xl border border-line bg-bg-card p-4 text-text-light shadow-2xl md:left-[15.5rem] md:right-auto md:top-3 md:w-96"
       >
         <h2 className="mb-3 font-semibold">Notifications</h2>
         <ErrorMessage error={error} onRetry={() => refetch()} />
@@ -74,14 +74,14 @@ export function NotificationBell() {
                 href={notification.path as Route}
                 onClick={() => handleOpen(notification)}
                 className={cn(
-                  'block border-l-2 border-brand-orange px-3 py-3 text-sm hover:bg-white/5',
+                  'block rounded-r-md border-l-2 border-brand-orange px-3 py-3 text-sm hover:bg-white/5',
                   notification.readAt && 'border-transparent text-text-muted',
                 )}
               >
                 {!notification.readAt && <span className="sr-only">Unread: </span>}
                 <span className="font-medium">{notification.actor.name}</span> {ACTIONS[notification.type]}{' '}
                 <span className="break-words font-medium">{notification.title}</span>
-                <span className="block text-xs text-text-muted">{formats.dateTime(notification.createdAt)}</span>
+                <span className="mt-1 block text-xs text-text-muted">{formats.dateTime(notification.createdAt)}</span>
               </Link>
             </li>
           ))}
