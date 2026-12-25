@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { DragDropContext, Draggable, Droppable, DropResult } from '@hello-pangea/dnd';
+import { Plus } from 'lucide-react';
 import { TaskDto, TaskStatus } from '@threebugs/types';
-import { cn } from '@threebugs/ui';
+import { buttonStyles, cn } from '@threebugs/ui';
 import { COLUMNS } from '../columns';
 import { TaskCard } from './task-card';
 
@@ -75,7 +76,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
       {/* Always side by side: a column that grows during a drag must not push another one away. */}
-      <div className="-m-1 flex gap-4 overflow-x-auto p-1 pb-4">
+      <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-4 sm:-mx-1 sm:gap-4 sm:px-1">
         {COLUMNS.map((column) => {
           const columnTasks = getColumnTasks(column.id);
 
@@ -83,20 +84,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <section
               key={column.id}
               aria-label={column.label}
-              className="flex min-h-[60vh] min-w-64 flex-1 flex-col rounded-sm border border-line bg-bg-dark p-3"
+              className="flex min-h-[60vh] w-[82vw] shrink-0 flex-col rounded-lg border border-line bg-white/[0.03] p-2 sm:w-auto sm:min-w-56 sm:flex-1 sm:shrink"
             >
-              <div className="mb-3 flex items-center gap-2 border-b border-line pb-2">
+              <div className="mb-2 flex h-10 items-center gap-2 pl-2">
                 <span className={cn('h-2 w-2 rounded-full', column.color)} />
                 <h2 className="text-sm font-semibold">{column.label}</h2>
-                <span className="font-mono text-xs text-text-muted">{columnTasks.length}</span>
+                <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs font-medium text-text-muted">{columnTasks.length}</span>
                 {canEdit && (
                   <button
                     type="button"
                     aria-label={`Add task to ${column.label}`}
                     onClick={() => onCreateTaskClick(column.id)}
-                    className="ml-auto px-2 py-1 font-mono text-xs text-text-muted hover:text-brand-orange"
+                    className={cn(buttonStyles('ghost', 'sm'), 'ml-auto w-10 px-0 sm:w-9')}
                   >
-                    + Add
+                    <Plus aria-hidden className="h-4 w-4" />
                   </button>
                 )}
               </div>
@@ -106,7 +107,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                   <div
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className={cn('min-h-16 flex-1', snapshot.isDraggingOver && 'bg-brand-orange/5')}
+                    className={cn('min-h-16 flex-1 rounded-md', snapshot.isDraggingOver && 'bg-brand-orange/10')}
                   >
                     {columnTasks.map((task, index) => (
                       <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={!canEdit}>
@@ -117,7 +118,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             {...(draggable.dragHandleProps ?? { role: 'button', tabIndex: 0 })}
                             onClick={() => onTaskClick(task)}
                             onKeyDown={(event) => event.key === 'Enter' && onTaskClick(task)}
-                            className="mb-3 cursor-pointer"
+                            className="mb-2 cursor-pointer rounded-md"
                           >
                             <TaskCard task={task} />
                           </div>
@@ -125,6 +126,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                       </Draggable>
                     ))}
                     {provided.placeholder}
+                    {columnTasks.length === 0 && !snapshot.isDraggingOver && (
+                      <p className="px-2 py-6 text-center text-sm text-text-muted">No tasks</p>
+                    )}
                   </div>
                 )}
               </Droppable>

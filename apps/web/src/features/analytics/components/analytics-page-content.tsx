@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { dayIn } from '@threebugs/utils';
-import { cn, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { cn, ErrorMessage, Field, inputStyles, Loading } from '@threebugs/ui';
 import { useCanEdit, useFormats, useMe } from '@/features/auth';
 import { useProjects } from '@/features/projects';
 import { PageHeader } from '@/features/shell';
@@ -103,7 +103,7 @@ export function AnalyticsPageContent() {
       </div>
 
       <ErrorMessage error={error} onRetry={() => refetch()} />
-      {isPending && <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>}
+      {isPending && <Loading />}
       {data && !error && (
         <div className={cn('space-y-6', isPlaceholderData && 'opacity-60')}>
           <dl className="grid gap-4 sm:grid-cols-3">
@@ -128,11 +128,11 @@ export function AnalyticsPageContent() {
               kind="open"
             />
           </div>
-          <details className="border border-line bg-bg-card p-4">
-            <summary className="cursor-pointer text-sm font-semibold">Show the numbers as a table</summary>
+          <details className="rounded-lg border border-line bg-bg-card p-4 sm:p-6">
+            <summary className="cursor-pointer rounded-md py-2.5 text-sm font-semibold">Show the numbers as a table</summary>
             <div className="mt-4 max-h-96 overflow-auto">
               <table className="w-full text-left text-sm">
-                <thead className="font-mono text-xs uppercase text-text-muted">
+                <thead className="text-xs text-text-muted">
                   <tr>
                     {['Day', 'Completed', 'Open', 'Planned'].map((name) => (
                       <th key={name} scope="col" className="py-2 pr-4 font-normal">
@@ -164,9 +164,9 @@ export function AnalyticsPageContent() {
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border border-line bg-bg-card p-4">
+    <div className="rounded-lg border border-line bg-bg-card p-4 sm:p-6">
       <dt className="text-sm text-text-muted">{label}</dt>
-      <dd className="mt-1 text-2xl font-semibold">{value}</dd>
+      <dd className="mt-1 text-3xl font-semibold">{value}</dd>
     </div>
   );
 }

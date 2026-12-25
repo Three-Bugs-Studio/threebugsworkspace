@@ -3,7 +3,7 @@
 import React from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChatRoomDto } from '@threebugs/types';
-import { Button, cn, ErrorMessage } from '@threebugs/ui';
+import { Button, cn, ErrorMessage, Loading } from '@threebugs/ui';
 import { useCanEdit } from '@/features/auth';
 import { PageHeader } from '@/features/shell';
 import { useChatRooms } from '../hooks/use-chat';
@@ -24,9 +24,9 @@ export function ChatPageContent() {
     <>
       <PageHeader label="Team" title="Chat" description="Only the studio can read this. Clients cannot." />
       <ErrorMessage error={error} onRetry={() => refetch()} />
-      {isPending && <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>}
+      {isPending && <Loading />}
       {rooms && (
-        <div className="grid h-[70dvh] min-h-96 border border-line bg-bg-card md:grid-cols-[16rem_minmax(0,1fr)]">
+        <div className="grid h-[calc(100dvh-20rem)] min-h-80 overflow-hidden rounded-lg border border-line bg-bg-card md:h-[calc(100dvh-13rem)] md:grid-cols-[16rem_minmax(0,1fr)]">
           <nav
             aria-label="Chats"
             className={cn('min-h-0 space-y-4 overflow-y-auto border-line p-3 md:block md:border-r', room && 'hidden')}
@@ -52,7 +52,7 @@ export function ChatPageContent() {
                 <Conversation key={room.id} room={room} />
               </>
             ) : (
-              <p className="p-4 text-sm text-text-muted">Choose a project or a person.</p>
+              <p className="m-auto p-6 text-sm text-text-muted">Choose a project or a person to start.</p>
             )}
           </section>
         </div>
@@ -64,8 +64,8 @@ export function ChatPageContent() {
 function RoomList({ title, rooms, activeId }: { title: string; rooms: ChatRoomDto[]; activeId?: string }) {
   return (
     <div>
-      <h2 className="mb-1 px-2 font-mono text-xs uppercase tracking-wider text-text-muted">{title}</h2>
-      {rooms.length === 0 && <p className="px-2 text-sm text-text-muted">Nobody here yet.</p>}
+      <h2 className="mb-1 px-3 text-xs font-medium text-text-muted">{title}</h2>
+      {rooms.length === 0 && <p className="px-3 text-sm text-text-muted">Nobody here yet.</p>}
       <ul>
         {rooms.map((room) => (
           <li key={room.id}>
@@ -74,7 +74,7 @@ function RoomList({ title, rooms, activeId }: { title: string; rooms: ChatRoomDt
               aria-current={room.id === activeId ? 'true' : undefined}
               onClick={() => window.history.pushState(null, '', `/chat?room=${room.id}`)}
               className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-white/5',
+                'flex w-full items-center min-h-11 gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-white/5',
                 room.id === activeId && 'bg-white/10',
               )}
             >
@@ -87,7 +87,7 @@ function RoomList({ title, rooms, activeId }: { title: string; rooms: ChatRoomDt
               )}
               <span className="min-w-0 flex-1 truncate">{room.name}</span>
               {room.unread > 0 && (
-                <span className="rounded-full bg-brand-orange px-1.5 font-mono text-[11px] text-black">
+                <span className="rounded-full bg-brand-orange px-1.5 text-xs font-semibold text-black">
                   {room.unread}
                   <span className="sr-only"> unread</span>
                 </span>

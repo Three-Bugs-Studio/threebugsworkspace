@@ -32,7 +32,7 @@ export function ProfileSection({ me }: { me: ProfileDto }) {
       <ErrorMessage error={picture.error ?? update.error} />
       <div className="flex flex-wrap items-center gap-3">
         <Avatar name={me.name} url={me.avatarUrl} className="h-16 w-16 text-xl" />
-        <label className={cn(buttonStyles('secondary', 'sm'), 'cursor-pointer focus-within:border-brand-orange')}>
+        <label className={cn(buttonStyles('secondary', 'sm'), 'cursor-pointer focus-within:border-brand-orange focus-within:ring-1 focus-within:ring-brand-orange')}>
           Change picture
           <input type="file" accept="image/*" onChange={handlePicture} className="sr-only" />
         </label>

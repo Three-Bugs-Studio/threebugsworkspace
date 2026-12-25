@@ -22,8 +22,7 @@ interface RolePickerProps {
 export function RolePicker({ value, onChange, withOwner = false }: RolePickerProps) {
   const roles = [UserRole.CLIENT, UserRole.MEMBER, UserRole.ADMIN, ...(withOwner ? [UserRole.OWNER] : [])];
   return (
-    <div>
-      <Field label="Role">
+    <Field label="Role" hint={ROLE_HINTS[value]}>
         <select value={value} onChange={(event) => onChange(event.target.value as UserRole)} className={inputStyles}>
           {roles.map((role) => (
             <option key={role} value={role}>
@@ -31,8 +30,6 @@ export function RolePicker({ value, onChange, withOwner = false }: RolePickerPro
             </option>
           ))}
         </select>
-      </Field>
-      <p className="mt-1.5 text-xs text-text-muted">{ROLE_HINTS[value]}</p>
-    </div>
+    </Field>
   );
 }

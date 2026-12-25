@@ -1,21 +1,30 @@
 import * as React from 'react';
 
+/** Text of 16 pixels on phones, because iPhones zoom into anything smaller. */
 export const inputStyles =
-  'w-full rounded-sm border border-line bg-bg-dark px-3 py-2 text-sm text-text-light placeholder:text-zinc-500 focus:border-brand-orange focus:outline-none disabled:opacity-70';
+  'min-h-11 w-full rounded-md border border-field bg-bg-dark px-3 py-2 text-base text-text-light placeholder:text-zinc-500 focus:border-brand-orange focus:outline-none focus:ring-1 focus:ring-brand-orange disabled:opacity-70 sm:min-h-10 sm:text-sm';
+
+export const checkboxStyles = 'h-5 w-5 shrink-0 cursor-pointer accent-brand-orange';
 
 interface FieldProps {
   label: string;
+  hint?: string;
   error?: string;
   /** The input. The label wraps it, so it needs no id. */
   children: React.ReactNode;
 }
 
-export function Field({ label, error, children }: FieldProps) {
+export function Field({ label, hint, error, children }: FieldProps) {
   return (
-    <label className="block">
-      <span className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-text-muted">{label}</span>
+    <label className="block min-w-0">
+      <span className="mb-2 block text-sm font-medium">{label}</span>
       {children}
-      {error && <span className="mt-1 block text-xs text-red-400">{error}</span>}
+      {hint && <span className="mt-2 block text-xs text-text-muted">{hint}</span>}
+      {error && (
+        <span role="alert" className="mt-2 block text-sm text-red-400">
+          {error}
+        </span>
+      )}
     </label>
   );
 }

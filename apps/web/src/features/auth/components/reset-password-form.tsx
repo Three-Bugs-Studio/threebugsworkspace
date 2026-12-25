@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMutation } from '@tanstack/react-query';
-import { Button, buttonStyles, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { PasswordInput } from '@/components/password-input';
+import { Button, buttonStyles, ErrorMessage, Field } from '@threebugs/ui';
 import { api } from '@/lib/api';
 
 export function ResetPasswordForm({ token }: { token: string }) {
@@ -31,22 +32,20 @@ export function ResetPasswordForm({ token }: { token: string }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <ErrorMessage error={reset.error} />
-      <Field label="New password (at least 8 characters)">
-        <input
-          type="password"
+      <Field label="New password" hint="At least 8 characters.">
+        <PasswordInput
           required
           minLength={8}
           autoComplete="new-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className={inputStyles}
         />
       </Field>
       <Button type="submit" disabled={reset.isPending} className="w-full">
         {reset.isPending ? 'Saving…' : 'Save password'}
       </Button>
       <p className="text-center text-sm">
-        <Link href="/forgot-password" className="font-medium text-brand-orange hover:underline">
+        <Link href="/forgot-password" className="inline-block py-2 font-medium text-brand-orange hover:underline">
           Ask for a new link
         </Link>
       </p>

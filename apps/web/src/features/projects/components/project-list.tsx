@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Button, ErrorMessage } from '@threebugs/ui';
+import { Button, EmptyState, ErrorMessage } from '@threebugs/ui';
 import { useProjects } from '../hooks/use-projects';
 import { ProjectCard } from './project-card';
 
@@ -16,9 +16,9 @@ export function ProjectList({ limit, showPages = false }: ProjectListProps) {
 
   if (isPending) {
     return (
-      <div role="status" aria-label="Loading projects" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div role="status" aria-label="Loading projects" className="grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-40 animate-pulse rounded-sm bg-bg-card" />
+          <div key={i} className="h-44 motion-safe:animate-pulse rounded-md bg-bg-card" />
         ))}
       </div>
     );
@@ -30,24 +30,19 @@ export function ProjectList({ limit, showPages = false }: ProjectListProps) {
   }
 
   if (data.meta.total === 0) {
-    return (
-      <div className="corner-brackets relative border border-line bg-bg-card py-12 text-center">
-        <p className="font-medium">No projects yet</p>
-        <p className="mt-1 text-sm text-text-muted">New projects appear here.</p>
-      </div>
-    );
+    return <EmptyState title="No projects yet" text="A project holds the tasks, files and people of one job. New ones appear here." />;
   }
 
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
         {data.data.map((project) => (
           <ProjectCard key={project.id} project={project} />
         ))}
       </div>
 
       {showPages && data.meta.totalPages > 1 && (
-        <nav aria-label="Pages" className="mt-6 flex items-center justify-center gap-4">
+        <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-4">
           <Button
             type="button"
             variant="secondary"
@@ -57,8 +52,8 @@ export function ProjectList({ limit, showPages = false }: ProjectListProps) {
           >
             Previous
           </Button>
-          <span className="font-mono text-xs text-text-muted">
-            {data.meta.page} / {data.meta.totalPages}
+          <span className="text-sm text-text-muted">
+            Page {data.meta.page} of {data.meta.totalPages}
           </span>
           <Button
             type="button"

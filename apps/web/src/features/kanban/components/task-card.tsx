@@ -3,6 +3,8 @@
 import React from 'react';
 import { TaskDto, TaskPriority, TaskStatus } from '@threebugs/types';
 import { cn } from '@threebugs/ui';
+import { dayIn } from '@threebugs/utils';
+import { Avatar } from '@/components/avatar';
 import { useFormats } from '@/features/auth';
 import { LabelChip } from './label-chip';
 
@@ -31,10 +33,15 @@ export const TaskCard: React.FC<{ task: TaskCardData }> = ({ task }) => {
     ).length ?? 0;
   const isBlocked = openDependencies > 0 && task.status !== TaskStatus.DONE;
 
+  const isLate =
+    Boolean(task.dueDate) &&
+    task.status !== TaskStatus.DONE &&
+    new Date(task.dueDate!).toISOString().slice(0, 10) < dayIn(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+
   return (
     <div
       className={cn(
-        'select-none rounded-sm border border-line bg-bg-card p-3 hover:border-brand-orange',
+        'select-none rounded-md border border-line bg-bg-card p-3 shadow-sm hover:border-brand-orange',
         isBlocked && 'border-amber-500/50',
       )}
     >
@@ -49,16 +56,23 @@ export const TaskCard: React.FC<{ task: TaskCardData }> = ({ task }) => {
           ))}
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-text-muted">
-        {task.number && <span>TASK-{task.number}</span>}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+        {task.number && <span className="font-mono">TASK-{task.number}</span>}
         <span className={PRIORITY_COLORS[task.priority]}>{PRIORITY_LABELS[task.priority]}</span>
         {task.isInternal && <span className="text-purple-300">Internal</span>}
         {isBlocked && <span className="text-amber-300">Blocked by {openDependencies}</span>}
         {task.dueDate && (
-          <span>Due {formats.day(task.dueDate)}</span>
+          <span className={cn(isLate && 'font-medium text-red-400')}>
+            {isLate ? 'Late, was due' : 'Due'} {formats.day(task.dueDate)}
+          </span>
         )}
-        {task.assignee && <span className="min-w-0 truncate">{task.assignee.name}</span>}
       </div>
+      {task.assignee && (
+        <p className="mt-3 flex items-center gap-2 text-xs text-text-muted">
+          <Avatar name={task.assignee.name} className="h-5 w-5" />
+          <span className="min-w-0 truncate">{task.assignee.name}</span>
+        </p>
+      )}
     </div>
   );
 };

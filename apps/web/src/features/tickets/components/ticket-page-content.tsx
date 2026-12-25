@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { TicketStatus } from '@threebugs/types';
-import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, ErrorMessage, Field, inputStyles, Loading } from '@threebugs/ui';
 import { useCanEdit, useFormats } from '@/features/auth';
 import { Markdown } from '@/features/kanban';
 import { PageHeader } from '@/features/shell';
@@ -20,7 +20,7 @@ export function TicketPageContent({ ticketId }: { ticketId: string }) {
   const [body, setBody] = useState('');
 
   if (isPending) {
-    return <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>;
+    return <Loading />;
   }
   if (!ticket) {
     return <ErrorMessage error={error} onRetry={() => refetch()} />;
@@ -35,7 +35,7 @@ export function TicketPageContent({ ticketId }: { ticketId: string }) {
 
   return (
     <>
-      <PageHeader label="Ticket" title={ticket.subject}>
+      <PageHeader label="Tickets" backTo="/tickets" title={ticket.subject}>
         <TicketStatusBadge status={ticket.status} />
         <Button
           type="button"
@@ -48,19 +48,19 @@ export function TicketPageContent({ ticketId }: { ticketId: string }) {
       </PageHeader>
       <ErrorMessage error={update.error} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-label="Messages" className="min-w-0 space-y-4">
           <ul className="space-y-4">
             {ticket.messages.map((message, index) => (
-              <li key={message.id} className="border border-line bg-bg-card p-4">
-                <p className="mb-2 text-xs text-text-muted">
+              <li key={message.id} className="rounded-lg border border-line bg-bg-card p-4 sm:p-6">
+                <p className="mb-3 text-xs text-text-muted">
                   <span className="font-medium text-text-light">{message.author.name}</span>{' '}
                   {formats.dateTime(message.createdAt)}
                 </p>
                 <Markdown>{message.body}</Markdown>
                 {index === 0 && ticket.screenshotUrl && (
                   <a href={ticket.screenshotUrl} target="_blank" rel="noopener noreferrer" className="mt-3 block">
-                    <img src={ticket.screenshotUrl} alt="Picture added to the ticket" className="max-h-96 border border-line" />
+                    <img src={ticket.screenshotUrl} alt="Picture added to the ticket" className="max-h-96 rounded-md border border-line" />
                   </a>
                 )}
               </li>
@@ -85,7 +85,7 @@ export function TicketPageContent({ ticketId }: { ticketId: string }) {
           </form>
         </section>
 
-        <aside aria-label="Details" className="space-y-4 border border-line bg-bg-card p-4 text-sm">
+        <aside aria-label="Details" className="space-y-4 rounded-lg border border-line bg-bg-card p-4 text-sm sm:p-6">
           {isTeam ? (
             <Field label="Assigned to">
               <select
@@ -133,7 +133,7 @@ export function TicketPageContent({ ticketId }: { ticketId: string }) {
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="font-mono text-xs uppercase tracking-wider text-text-muted">{label}</p>
+      <p className="text-xs font-medium text-text-muted">{label}</p>
       <div className="mt-1 break-words">{children}</div>
     </div>
   );

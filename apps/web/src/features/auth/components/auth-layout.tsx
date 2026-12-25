@@ -12,7 +12,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
   return (
     <div className="swiss-grid flex min-h-screen flex-col p-4 sm:p-6">
       <header className="mx-auto w-full max-w-7xl">
-        <Link href="/" className="inline-flex items-center gap-2 font-bold">
+        <Link href="/" className="inline-flex h-11 items-center gap-2 font-bold">
           <Logo className="h-7 w-10 shrink-0" />
           Three Bugs Workspace
         </Link>
@@ -21,7 +21,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
       <main className="m-auto w-full max-w-md py-8">
         <div className="corner-brackets relative border border-line bg-bg-card p-6 sm:p-8">
           <h1 className="text-2xl font-bold">{title}</h1>
-          <p className="mb-6 mt-1 text-sm text-text-muted">{subtitle}</p>
+          <p className="mb-6 mt-2 text-sm text-text-muted">{subtitle}</p>
           {children}
         </div>
       </main>

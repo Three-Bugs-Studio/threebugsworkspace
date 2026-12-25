@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { BillingDto } from '@threebugs/types';
-import { Button, ErrorMessage } from '@threebugs/ui';
+import { Button, ErrorMessage, Loading } from '@threebugs/ui';
 import { useCanManagePeople, useFormats, useMe } from '@/features/auth';
 import { PageHeader } from '@/features/shell';
 import { formatAmount } from '../format-amount';
@@ -19,7 +19,7 @@ const STATUS: Record<string, string> = {
   canceled: 'Cancelled',
 };
 const RUNNING = ['active', 'trialing', 'past_due', 'unpaid', 'paused'];
-const box = 'space-y-4 border border-line bg-bg-card p-5 sm:p-6';
+const box = 'space-y-4 rounded-lg border border-line bg-bg-card p-4 sm:p-6';
 
 export function BillingPageContent({ isPaid }: { isPaid: boolean }) {
   const canManage = useCanManagePeople();
@@ -33,7 +33,7 @@ export function BillingPageContent({ isPaid }: { isPaid: boolean }) {
       ) : billing ? (
         <Billing billing={billing} isPaid={isPaid} />
       ) : isPending ? (
-        <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>
+        <Loading />
       ) : (
         <ErrorMessage error={error} onRetry={() => refetch()} />
       )}
@@ -60,9 +60,9 @@ function Billing({ billing, isPaid }: { billing: BillingDto; isPaid: boolean }) 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-2">
       <section aria-label="Subscription" className={box}>
-        <h2 className="font-semibold">Subscription</h2>
+        <h2 className="text-lg font-semibold">Subscription</h2>
         {billing.isSuspended && (
-          <p role="alert" className="border border-red-500/40 p-3 text-sm text-red-400">
+          <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
             The last payment failed, so the studio is closed for now. Nothing is deleted. It opens again as soon as you
             pay.
           </p>
@@ -91,12 +91,12 @@ function Billing({ billing, isPaid }: { billing: BillingDto; isPaid: boolean }) 
 
       <div className="space-y-6">
         <section aria-label="Invoices" className={box}>
-          <h2 className="font-semibold">Invoices</h2>
+          <h2 className="text-lg font-semibold">Invoices</h2>
           <ErrorMessage error={invoices.error} onRetry={() => invoices.refetch()} />
           {invoices.data?.length === 0 && <p className="text-sm text-text-muted">No invoices yet.</p>}
           <ul className="divide-y divide-line text-sm">
             {invoices.data?.map(({ id, number, createdAt, total, currency, status, pdfUrl }) => (
-              <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+              <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                 <span className="font-medium">{number ?? 'Invoice'}</span>
                 <span className="text-text-muted">{formats.date(createdAt)}</span>
                 <span className="text-text-muted">{status}</span>
@@ -112,7 +112,7 @@ function Billing({ billing, isPaid }: { billing: BillingDto; isPaid: boolean }) 
         </section>
         {billing.reports.length > 0 && (
           <section aria-label="Seat reports" className={box}>
-            <h2 className="font-semibold">Seat reports</h2>
+            <h2 className="text-lg font-semibold">Seat reports</h2>
             <p className="text-sm text-text-muted">Sent to Stripe once a day. The last 30 days.</p>
             <ul className="max-h-60 overflow-y-auto text-sm">
               {billing.reports.map(({ day, seats }) => (

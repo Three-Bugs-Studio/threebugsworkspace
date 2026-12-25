@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { AuditLogDto } from '@threebugs/types';
-import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, EmptyState, ErrorMessage, Field, inputStyles, Loading } from '@threebugs/ui';
 import { useFormats } from '@/features/auth';
 import { useMembers } from '@/features/people';
 import { PageHeader } from '@/features/shell';
@@ -32,7 +32,7 @@ function Changes({ changes }: Pick<AuditLogDto, 'changes'>) {
   if (fields.length === 0) return null;
   return (
     <details className="mt-2 text-xs">
-      <summary className="cursor-pointer text-text-muted">
+      <summary className="cursor-pointer rounded-md py-3 text-text-muted sm:py-1.5">
         {fields.length} {fields.length === 1 ? 'field' : 'fields'}
       </summary>
       <dl className="mt-2 space-y-1">
@@ -79,7 +79,7 @@ export function AuditPageContent() {
         </Button>
       </PageHeader>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Field label="From">
           <input type="date" max={values.to || undefined} {...bind('from')} />
         </Field>
@@ -111,12 +111,12 @@ export function AuditPageContent() {
       <div className="space-y-4">
         <ErrorMessage error={error} onRetry={() => refetch()} />
         <ErrorMessage error={download.error ?? members.error} />
-        {isPending && <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>}
-        {data && entries.length === 0 && <p className="text-sm text-text-muted">Nothing matches.</p>}
+        {isPending && <Loading />}
+        {data && entries.length === 0 && <EmptyState title="Nothing matches" text="Choose other dates, another person or every action." />}
         {entries.length > 0 && (
-          <ul aria-label="Entries" className="divide-y divide-line border border-line bg-bg-card">
+          <ul aria-label="Entries" className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
             {entries.map((entry) => (
-              <li key={entry.id} className="p-4">
+              <li key={entry.id} className="p-4 sm:px-6">
                 <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
                   <p className="min-w-0 break-words text-sm">
                     <span className="font-medium">{describeAction(entry.action)}</span>{' '}
@@ -124,7 +124,7 @@ export function AuditPageContent() {
                   </p>
                   <p className="text-xs text-text-muted">{formats.dateTime(entry.createdAt)}</p>
                 </div>
-                <p className="mt-1 break-all font-mono text-[11px] text-text-muted">
+                <p className="mt-1 break-all font-mono text-xs text-text-muted">
                   {entry.method} {entry.path} {entry.ip && `from ${entry.ip}`}
                 </p>
                 <Changes changes={entry.changes} />

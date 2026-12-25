@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Button, ErrorMessage } from '@threebugs/ui';
+import { Button, ErrorMessage, Loading } from '@threebugs/ui';
 import { useCanEdit, useCanManagePeople } from '@/features/auth';
 import { ProjectTasks } from '@/features/kanban';
 import { PageHeader } from '@/features/shell';
@@ -18,7 +18,7 @@ export function ProjectPageContent({ projectId }: { projectId: string }) {
   const [isConnecting, setIsConnecting] = useState(false);
 
   if (isPending) {
-    return <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>;
+    return <Loading />;
   }
   // Keep showing the page when only a background reload failed.
   if (!project) {
@@ -27,7 +27,7 @@ export function ProjectPageContent({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <PageHeader label="Project" title={project.name} description={project.description}>
+      <PageHeader label="Projects" backTo="/projects" title={project.name} description={project.description}>
         <StatusBadge status={project.status} />
         {canConnect && (
           <Button type="button" variant="secondary" onClick={() => setIsConnecting(true)}>

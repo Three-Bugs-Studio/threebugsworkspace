@@ -8,21 +8,22 @@ export function cn(...inputs: ClassValue[]) {
 
 const variants = {
   primary: 'bg-brand-orange text-black hover:bg-orange-400',
-  secondary: 'border border-line text-text-light hover:border-brand-orange',
+  secondary: 'border border-field bg-bg-card text-text-light hover:border-text-muted hover:bg-white/5',
   danger: 'border border-red-500/40 text-red-400 hover:bg-red-500/10',
   ghost: 'text-text-muted hover:text-text-light hover:bg-white/5',
 };
 
+/** Bigger on phones, where a finger needs about 44 pixels. */
 const sizes = {
-  sm: 'h-8 px-3 text-[11px]',
-  md: 'h-10 px-4 text-xs',
-  lg: 'h-12 px-6 text-sm',
+  sm: 'h-10 px-3 text-sm sm:h-9',
+  md: 'h-11 px-4 text-sm sm:h-10',
+  lg: 'h-12 px-6 text-base',
 };
 
 /** The button look, also for links that act like a button. */
 export function buttonStyles(variant: keyof typeof variants = 'primary', size: keyof typeof sizes = 'md') {
   return cn(
-    'inline-flex items-center justify-center gap-2 whitespace-nowrap font-mono font-semibold uppercase tracking-wider transition-colors rounded-sm disabled:opacity-50 disabled:pointer-events-none',
+    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50',
     variants[variant],
     sizes[size],
   );

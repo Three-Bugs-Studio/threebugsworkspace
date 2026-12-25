@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ProfileDto } from '@threebugs/types';
+import { PasswordInput } from '@/components/password-input';
 import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { useChangeEmail } from '../hooks/use-settings';
 import { Section } from './section';
@@ -46,13 +47,11 @@ export function EmailSection({ me }: { me: ProfileDto }) {
         </Field>
         {me.hasPassword && (
           <Field label="Your password">
-            <input
-              type="password"
+            <PasswordInput
               required
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className={inputStyles}
             />
           </Field>
         )}

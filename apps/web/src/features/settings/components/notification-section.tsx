@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { NotificationType, ProfileDto } from '@threebugs/types';
-import { ErrorMessage } from '@threebugs/ui';
+import { checkboxStyles, ErrorMessage } from '@threebugs/ui';
 import { useCanManagePeople } from '@/features/auth';
 import { useUpdateProfile } from '../hooks/use-settings';
 import { Section } from './section';
@@ -31,7 +31,7 @@ export function NotificationSection({ me }: { me: ProfileDto }) {
     <Section title="Notifications">
       <ErrorMessage error={update.error} />
       <table className="w-full text-left text-sm">
-        <thead className="font-mono text-xs uppercase text-text-muted">
+        <thead className="text-xs text-text-muted">
           <tr>
             <th scope="col" className="pb-2 font-normal">Tell me when</th>
             <th scope="col" className="w-16 pb-2 text-center font-normal">In app</th>
@@ -41,24 +41,28 @@ export function NotificationSection({ me }: { me: ProfileDto }) {
         <tbody className="divide-y divide-line">
           {types.map((type) => (
             <tr key={type}>
-              <th scope="row" className="py-3 pr-2 font-normal">{LABELS[type]}</th>
-              <td className="text-center">
-                <input
-                  type="checkbox"
-                  aria-label={`${LABELS[type]}: in the app`}
-                  checked={!me.mutedNotifications.includes(type)}
-                  onChange={() => update.mutate({ mutedNotifications: toggle(me.mutedNotifications, type) })}
-                  className="h-5 w-5 accent-brand-orange"
-                />
+              <th scope="row" className="py-1 pr-2 font-normal">{LABELS[type]}</th>
+              <td>
+                <label className="flex h-11 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    aria-label={`${LABELS[type]}: in the app`}
+                    checked={!me.mutedNotifications.includes(type)}
+                    onChange={() => update.mutate({ mutedNotifications: toggle(me.mutedNotifications, type) })}
+                    className={checkboxStyles}
+                  />
+                </label>
               </td>
-              <td className="text-center">
-                <input
-                  type="checkbox"
-                  aria-label={`${LABELS[type]}: by email`}
-                  checked={me.emailNotifications.includes(type)}
-                  onChange={() => update.mutate({ emailNotifications: toggle(me.emailNotifications, type) })}
-                  className="h-5 w-5 accent-brand-orange"
-                />
+              <td>
+                <label className="flex h-11 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    aria-label={`${LABELS[type]}: by email`}
+                    checked={me.emailNotifications.includes(type)}
+                    onChange={() => update.mutate({ emailNotifications: toggle(me.emailNotifications, type) })}
+                    className={checkboxStyles}
+                  />
+                </label>
               </td>
             </tr>
           ))}

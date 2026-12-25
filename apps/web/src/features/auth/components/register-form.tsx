@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { PasswordInput } from '@/components/password-input';
 import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { useRegister } from '../hooks/use-auth';
 import { OAuthButtons } from './oauth-buttons';
@@ -18,7 +19,7 @@ export const RegisterForm: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <OAuthButtons />
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -43,15 +44,13 @@ export const RegisterForm: React.FC = () => {
             className={inputStyles}
           />
         </Field>
-        <Field label="Password (at least 8 characters)">
-          <input
-            type="password"
+        <Field label="Password" hint="At least 8 characters.">
+          <PasswordInput
             required
             minLength={8}
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className={inputStyles}
           />
         </Field>
         <Button type="submit" disabled={register.isPending} className="w-full">
@@ -61,7 +60,7 @@ export const RegisterForm: React.FC = () => {
 
       <p className="text-center text-sm text-text-muted">
         Already have an account?{' '}
-        <Link href="/login" className="font-medium text-brand-orange hover:underline">
+        <Link href="/login" className="inline-block py-2 font-medium text-brand-orange hover:underline">
           Sign in
         </Link>
       </p>

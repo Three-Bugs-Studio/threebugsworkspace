@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       subtitle="Sign in to open your projects."
     >
       {error === 'sso' && (
-        <p role="alert" className="mb-5 border border-red-500/40 p-3 text-sm text-red-400">
+        <p role="alert" className="mb-6 rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           The company login did not work. Open the login link of your studio again. If it still fails, ask an owner of
           the studio: your email address may belong to another studio, or your group may have no access.
         </p>

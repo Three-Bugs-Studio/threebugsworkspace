@@ -16,8 +16,8 @@ export function DashboardPageContent() {
         <NewProjectButton />
       </PageHeader>
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="font-semibold">Newest projects</h2>
-        <Link href="/projects" className="text-sm text-brand-orange hover:underline">
+        <h2 className="text-lg font-semibold">Newest projects</h2>
+        <Link href="/projects" className="rounded-md py-2.5 text-sm font-medium text-brand-orange hover:underline">
           All projects
         </Link>
       </div>

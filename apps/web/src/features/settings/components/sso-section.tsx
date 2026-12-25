@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { SsoDto, SsoInput } from '@threebugs/types';
-import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, checkboxStyles, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { useDeleteSso, useSaveSso, useSso } from '../hooks/use-integrations';
 import { Section } from './section';
 
@@ -105,12 +105,12 @@ function SsoForm({ sso: { connection, loginUrl, callbackUrl } }: { sso: SsoDto }
         With a group, the roles of admins and members follow the directory at every login. Owners and clients keep
         their role.
       </p>
-      <label className="flex cursor-pointer items-start gap-2 text-sm">
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
         <input
           type="checkbox"
           checked={values.isRequired}
           onChange={(event) => setValues((current) => ({ ...current, isRequired: event.target.checked }))}
-          className="mt-1 accent-brand-orange"
+          className={checkboxStyles}
         />
         Admins and members must use the company login. Owners can still use their password. Test the login before you
         switch this on.
