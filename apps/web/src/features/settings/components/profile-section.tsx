@@ -3,8 +3,9 @@
 import React, { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ProfileDto } from '@threebugs/types';
-import { Button, buttonStyles, cn, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { Avatar } from '@/components/avatar';
+import { FileDrop } from '@/components/file-drop';
 import { useUpdateProfile } from '../hooks/use-settings';
 import { resizePicture } from '../resize-picture';
 import { Section } from './section';
@@ -21,21 +22,13 @@ export function ProfileSection({ me }: { me: ProfileDto }) {
     event.preventDefault();
     update.mutate({ name });
   };
-  const handlePicture = ({ target }: React.ChangeEvent<HTMLInputElement>) => {
-    if (target.files?.[0]) picture.mutate(target.files[0]);
-    // Lets the same file be chosen again after an error.
-    target.value = '';
-  };
 
   return (
     <Section title="Profile">
       <ErrorMessage error={picture.error ?? update.error} />
       <div className="flex flex-wrap items-center gap-3">
         <Avatar name={me.name} url={me.avatarUrl} className="h-16 w-16 text-xl" />
-        <label className={cn(buttonStyles('secondary', 'sm'), 'cursor-pointer focus-within:border-brand-orange focus-within:ring-1 focus-within:ring-brand-orange')}>
-          Change picture
-          <input type="file" accept="image/*" onChange={handlePicture} className="sr-only" />
-        </label>
+        <FileDrop label="Choose or drop a picture" onFile={(file) => picture.mutate(file)} />
         {me.avatarUrl && (
           <Button type="button" variant="ghost" size="sm" onClick={() => update.mutate({ avatarUrl: null })}>
             Remove picture
