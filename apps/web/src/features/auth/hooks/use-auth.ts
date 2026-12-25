@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { UserRole } from '@threebugs/types';
+import { Extra, PLANS, UserRole } from '@threebugs/types';
 import { api } from '@/lib/api';
 
 export function useMe() {
@@ -25,6 +25,13 @@ export function useCanManagePeople() {
 export function useIsOwner() {
   const { data: me } = useMe();
   return me?.role === UserRole.OWNER;
+}
+
+/** Whether the plan of the studio includes an extra. The API checks it again. */
+export function useHasExtra(extra: Extra) {
+  const { data: me } = useMe();
+  // During an update the old API can still answer. It sends no plan and has no limits.
+  return Boolean(me && (!me.plan || PLANS[me.plan].extras.includes(extra)));
 }
 
 export function useStartSession() {
