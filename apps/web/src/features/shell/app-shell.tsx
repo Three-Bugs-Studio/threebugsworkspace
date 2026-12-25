@@ -1,22 +1,23 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  ChartColumn,
-  CreditCard,
-  Folder,
-  LayoutDashboard,
-  LifeBuoy,
-  Lightbulb,
-  LogOut,
-  Menu,
-  MessageSquare,
-  ScrollText,
-  Settings,
-  Users,
-} from 'lucide-react';
+  ChartBarIcon,
+  ChatsCircleIcon,
+  CreditCardIcon,
+  FolderIcon,
+  GearSixIcon,
+  LightbulbIcon,
+  ListIcon,
+  ScrollIcon,
+  SidebarSimpleIcon,
+  SignOutIcon,
+  SquaresFourIcon,
+  TicketIcon,
+  UsersThreeIcon,
+} from '@phosphor-icons/react/ssr';
 import { ApiError } from '@threebugs/sdk';
 import { buttonStyles, cn, ErrorMessage, Loading } from '@threebugs/ui';
 import { Avatar } from '@/components/avatar';
@@ -25,17 +26,20 @@ import { useCanEdit, useCanManagePeople, useIsOwner, useLogout, useMe } from '@/
 // Not from the index: the page in there needs this frame.
 import { useChatRooms } from '@/features/chat/hooks/use-chat';
 import { NotificationBell } from '@/features/notifications';
+import { NavMarker } from './nav-marker';
 
-const DASHBOARD_LINK = { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard } as const;
-const PROJECTS_LINK = { href: '/projects', label: 'Projects', icon: Folder } as const;
-const TICKETS_LINK = { href: '/tickets', label: 'Tickets', icon: LifeBuoy } as const;
-const CHAT_LINK = { href: '/chat', label: 'Chat', icon: MessageSquare } as const;
-const IDEAS_LINK = { href: '/ideas', label: 'Ideas', icon: Lightbulb } as const;
-const ANALYTICS_LINK = { href: '/analytics', label: 'Analytics', icon: ChartColumn } as const;
-const PEOPLE_LINK = { href: '/people', label: 'People', icon: Users } as const;
-const BILLING_LINK = { href: '/billing', label: 'Billing', icon: CreditCard } as const;
-const AUDIT_LINK = { href: '/audit', label: 'Audit log', icon: ScrollText } as const;
-const SETTINGS_LINK = { href: '/settings', label: 'Settings', icon: Settings } as const;
+const DASHBOARD_LINK = { href: '/dashboard', label: 'Dashboard', icon: SquaresFourIcon } as const;
+const PROJECTS_LINK = { href: '/projects', label: 'Projects', icon: FolderIcon } as const;
+const TICKETS_LINK = { href: '/tickets', label: 'Tickets', icon: TicketIcon } as const;
+const CHAT_LINK = { href: '/chat', label: 'Chat', icon: ChatsCircleIcon } as const;
+const IDEAS_LINK = { href: '/ideas', label: 'Ideas', icon: LightbulbIcon } as const;
+const ANALYTICS_LINK = { href: '/analytics', label: 'Analytics', icon: ChartBarIcon } as const;
+const PEOPLE_LINK = { href: '/people', label: 'People', icon: UsersThreeIcon } as const;
+const BILLING_LINK = { href: '/billing', label: 'Billing', icon: CreditCardIcon } as const;
+const AUDIT_LINK = { href: '/audit', label: 'Audit log', icon: ScrollIcon } as const;
+const SETTINGS_LINK = { href: '/settings', label: 'Settings', icon: GearSixIcon } as const;
+
+const SMALL_KEY = 'small-sidebar';
 
 const MENU_ID = 'more-menu';
 // The browser closes a popover on Escape or a click outside. The installed React types do not know it yet.
@@ -54,6 +58,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: rooms } = useChatRooms(isTeam && !me?.isSuspended);
   const unread = rooms?.reduce((sum, room) => sum + room.unread, 0) ?? 0;
   const menu = useRef<HTMLDivElement>(null);
+  // The server never draws the sidebar, so reading the browser's storage here is safe.
+  const [isSmall, setIsSmall] = useState(
+    () => typeof window !== 'undefined' && localStorage.getItem(SMALL_KEY) === '1',
+  );
   // Without a payment only the page to pay works.
   const work = me?.isSuspended
     ? []
@@ -91,6 +99,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const links = [...work, ...studio, ...account];
   const isActive = (href: string) => pathname.startsWith(href);
   const hasMoreActive = links.slice(4).some(({ href }) => isActive(href));
+  const tabs = links.slice(0, 4);
+  const activeTab = hasMoreActive ? tabs.length : tabs.findIndex(({ href }) => isActive(href));
+
+  const toggleSmall = () => {
+    localStorage.setItem(SMALL_KEY, isSmall ? '0' : '1');
+    setIsSmall(!isSmall);
+  };
+  /** The text of a sidebar item. In the small sidebar it is a tooltip instead. */
+  const renderLabel = (label: string) => (
+    <>
+      <span
+        className={cn(
+          'min-w-0 overflow-hidden whitespace-nowrap motion-safe:transition-opacity motion-safe:duration-150',
+          isSmall ? 'md:opacity-0' : 'motion-safe:delay-100',
+        )}
+      >
+        {label}
+      </span>
+      {isSmall && (
+        // Fixed without a place stays where it is, but the sidebar does not cut it off.
+        <span
+          aria-hidden
+          className="pointer-events-none fixed z-50 ml-12 hidden whitespace-nowrap rounded-md border border-line bg-bg-card px-2.5 py-1.5 text-xs text-text-light opacity-0 shadow-xl group-hover:opacity-100 group-hover:delay-300 group-focus-visible:opacity-100 motion-safe:-translate-x-1 motion-safe:transition motion-safe:group-hover:translate-x-0 motion-safe:group-focus-visible:translate-x-0 md:block"
+        >
+          {label}
+        </span>
+      )}
+    </>
+  );
 
   const renderLink = ({ href, label, icon: Icon }: (typeof links)[number]) => (
     <Link
@@ -98,14 +135,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       href={href}
       aria-current={isActive(href) ? 'page' : undefined}
       onClick={() => menu.current?.hidePopover()}
-      className={cn(
-        'flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-text-muted hover:bg-white/5 hover:text-text-light md:h-10',
-        isActive(href) && 'bg-white/10 text-text-light',
-      )}
+      className={cn(itemStyles, isActive(href) && 'bg-white/10 text-text-light md:bg-transparent')}
     >
-      <Icon aria-hidden className={cn('h-4 w-4 shrink-0', isActive(href) && 'text-brand-orange')} />
-      {label}
-      {href === '/chat' && <Unread count={unread} className="ml-auto" />}
+      <Icon
+        aria-hidden
+        weight={isActive(href) ? 'fill' : 'duotone'}
+        className={cn(iconStyles, isActive(href) && 'text-brand-orange')}
+      />
+      {renderLabel(label)}
+      {href === '/chat' && (
+        <Unread
+          count={unread}
+          className={cn('ml-auto', isSmall && 'md:absolute md:right-0 md:top-0')}
+        />
+      )}
     </Link>
   );
   const logoutButton = (
@@ -113,16 +156,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       type="button"
       disabled={logout.isPending}
       onClick={() => logout.mutate()}
-      className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-text-muted hover:bg-white/5 hover:text-text-light disabled:opacity-50 md:h-10"
+      className={cn(itemStyles, 'w-full disabled:opacity-50')}
     >
-      <LogOut aria-hidden className="h-4 w-4 shrink-0" />
-      Log out
+      <SignOutIcon weight="duotone" aria-hidden className={iconStyles} />
+      {renderLabel('Log out')}
     </button>
   );
   const person = (
-    <div className="flex min-w-0 items-center gap-3 px-3 py-2">
+    <div className={cn('flex min-w-0 items-center gap-3 px-3 py-2', isSmall && 'md:px-1')}>
       <Avatar name={me.name} url={me.avatarUrl} />
-      <div className="min-w-0">
+      <div
+        className={cn(
+          'min-w-0 motion-safe:transition-opacity motion-safe:duration-150',
+          isSmall ? 'md:opacity-0' : 'motion-safe:delay-100',
+        )}
+      >
         <p className="truncate text-sm font-medium">{me.name}</p>
         <p className="truncate text-xs text-text-muted">{me.email}</p>
       </div>
@@ -130,7 +178,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
+    <div
+      style={{ '--sidebar': isSmall ? '4.0625rem' : '15rem' } as React.CSSProperties}
+      className="min-h-screen motion-safe:transition-[grid-template-columns] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] md:grid md:grid-cols-[var(--sidebar)_minmax(0,1fr)]"
+    >
       <a
         href="#content"
         className={cn(
@@ -140,21 +191,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         Skip to the content
       </a>
-      <aside className="sticky top-0 z-30 border-b border-line bg-bg-card px-4 py-2 md:flex md:h-screen md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
-        <div className="flex items-center justify-between gap-2 md:mb-4 md:pl-3">
+      <aside className="sticky top-0 z-30 border-b border-line bg-bg-card px-4 py-2 md:flex md:h-screen md:flex-col md:overflow-y-auto md:overflow-x-hidden md:border-b-0 md:border-r md:p-3">
+        <div
+          className={cn(
+            'flex items-center justify-between gap-2 md:mb-4',
+            isSmall ? 'md:flex-col' : 'md:pl-3',
+          )}
+        >
           <Link href="/dashboard" className="flex h-11 items-center gap-2 font-bold">
             <Logo className="h-7 w-10 shrink-0" />
-            Three Bugs
+            <span className={cn('whitespace-nowrap', isSmall && 'md:sr-only')}>Three Bugs</span>
           </Link>
           {isOpen && <NotificationBell />}
         </div>
-        <nav aria-label="Main" className="hidden flex-1 flex-col gap-1 md:flex">
+        <nav aria-label="Main" className="relative hidden flex-1 flex-col gap-1 md:flex">
+          <NavMarker key={links.length} />
           {work.map(renderLink)}
           {studio.length > 0 && (
-            <p className="mt-4 px-3 pb-1 text-xs font-medium text-text-muted">Studio</p>
+            <p
+              className={cn(
+                'mt-4 overflow-hidden px-2.5 pb-1 text-xs font-medium text-text-muted motion-safe:transition-opacity',
+                isSmall && 'opacity-0',
+              )}
+            >
+              Studio
+            </p>
           )}
           {studio.map(renderLink)}
           <div className="mt-auto space-y-1 border-t border-line pt-3">
+            <button type="button" onClick={toggleSmall} className={cn(itemStyles, 'w-full')}>
+              <SidebarSimpleIcon weight="duotone" aria-hidden className={iconStyles} />
+              {renderLabel(isSmall ? 'Expand menu' : 'Collapse menu')}
+            </button>
             {account.map(renderLink)}
             {logoutButton}
             {person}
@@ -167,14 +235,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Main on phones"
         className="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-line bg-bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        {links.slice(0, 4).map(({ href, label, icon: Icon }) => (
+        {activeTab >= 0 && (
+          <span
+            aria-hidden
+            style={{ width: `${100 / (tabs.length + 1)}%`, translate: `${activeTab * 100}% 0` }}
+            className="absolute left-0 top-0 h-0.5 bg-brand-orange motion-safe:transition-[translate] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
+          />
+        )}
+        {tabs.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}
             aria-current={isActive(href) ? 'page' : undefined}
             className={cn(tabStyles, isActive(href) && 'text-text-light')}
           >
-            <Icon aria-hidden className={cn('h-5 w-5', isActive(href) && 'text-brand-orange')} />
+            <Icon
+              aria-hidden
+              weight={isActive(href) ? 'fill' : 'duotone'}
+              className={cn('h-6 w-6', isActive(href) && 'text-brand-orange')}
+            />
             {label}
             {href === '/chat' && <Unread count={unread} className="absolute left-1/2 top-1 ml-1" />}
           </Link>
@@ -184,7 +263,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {...popoverButton}
           className={cn(tabStyles, hasMoreActive && 'text-text-light')}
         >
-          <Menu aria-hidden className={cn('h-5 w-5', hasMoreActive && 'text-brand-orange')} />
+          <ListIcon
+            weight="bold"
+            aria-hidden
+            className={cn('h-6 w-6', hasMoreActive && 'text-brand-orange')}
+          />
           More
         </button>
       </nav>
@@ -235,6 +318,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+const itemStyles =
+  'group relative flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-text-muted hover:bg-white/5 hover:text-text-light md:h-10 md:px-2.5';
+const iconStyles =
+  'h-5 w-5 shrink-0 motion-safe:transition-transform motion-safe:group-hover:scale-115 motion-safe:group-active:scale-90';
 const tabStyles =
   'relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-text-muted hover:text-text-light';
 
@@ -242,8 +329,10 @@ function Unread({ count, className }: { count: number; className?: string }) {
   if (count === 0) return null;
   return (
     <span
+      // A new number pops in again.
+      key={count}
       className={cn(
-        'rounded-full bg-brand-orange px-1.5 text-xs font-semibold text-black',
+        'badge-pop rounded-full bg-brand-orange px-1.5 text-xs font-semibold text-black',
         className,
       )}
     >

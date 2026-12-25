@@ -3,7 +3,9 @@
 import React from 'react';
 import Link from 'next/link';
 import { DashboardDto, ProjectDto } from '@threebugs/types';
+import { cn } from '@threebugs/ui';
 import { useFormats } from '@/features/auth';
+import { ProgressRing } from './progress-ring';
 import { StatusBadge } from './status-badge';
 
 /** Shows the progress when it is known, otherwise when the project was made. */
@@ -14,7 +16,15 @@ export function ProjectCard({ project }: { project: ProjectDto | DashboardDto['p
   return (
     <Link
       href={`/projects/${project.id}`}
-      className="flex flex-col rounded-lg border border-line bg-bg-card p-4 hover:border-brand-orange sm:p-6"
+      className={cn(
+        'flex flex-col rounded-lg border border-line bg-bg-card p-4 hover:border-brand-orange sm:p-6',
+        progress && 'spotlight',
+      )}
+      onPointerMove={({ currentTarget, clientX, clientY }) => {
+        const { left, top } = currentTarget.getBoundingClientRect();
+        currentTarget.style.setProperty('--x', `${clientX - left}px`);
+        currentTarget.style.setProperty('--y', `${clientY - top}px`);
+      }}
     >
       <div className="flex items-start justify-between gap-3">
         <h2 className="min-w-0 break-words font-semibold">{project.name}</h2>
@@ -24,14 +34,9 @@ export function ProjectCard({ project }: { project: ProjectDto | DashboardDto['p
         {project.description || 'No description'}
       </p>
       {progress ? (
-        <div className="mt-auto text-xs text-text-muted">
-          <div aria-hidden className="mb-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-emerald-400"
-              style={{ width: `${progress.total && (progress.done / progress.total) * 100}%` }}
-            />
-          </div>
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
+        <div className="mt-auto flex items-center gap-4 text-xs text-text-muted">
+          <ProgressRing done={progress.done} total={progress.total} />
+          <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
             <span>{progress.total ? `${progress.done} of ${progress.total} tasks done` : 'No tasks yet'}</span>
             {progress.late > 0 && <span className="font-medium text-red-400">{progress.late} late</span>}
             {progress.nextDueDate && <span>Next due {formats.day(progress.nextDueDate)}</span>}

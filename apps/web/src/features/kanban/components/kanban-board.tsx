@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { DragDropContext, Draggable, Droppable, DropResult } from '@hello-pangea/dnd';
-import { Plus } from 'lucide-react';
+import { PlusIcon } from '@phosphor-icons/react/ssr';
 import { TaskDto, TaskStatus } from '@threebugs/types';
 import { buttonStyles, cn } from '@threebugs/ui';
 import { COLUMNS } from '../columns';
@@ -97,7 +97,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     onClick={() => onCreateTaskClick(column.id)}
                     className={cn(buttonStyles('ghost', 'sm'), 'ml-auto w-10 px-0 sm:w-9')}
                   >
-                    <Plus aria-hidden className="h-4 w-4" />
+                    <PlusIcon weight="bold" aria-hidden className="h-4 w-4" />
                   </button>
                 )}
               </div>

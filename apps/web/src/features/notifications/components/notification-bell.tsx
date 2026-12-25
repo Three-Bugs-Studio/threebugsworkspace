@@ -3,7 +3,7 @@
 import React, { useRef } from 'react';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { Bell } from 'lucide-react';
+import { BellIcon } from '@phosphor-icons/react/ssr';
 import { NotificationDto, NotificationType } from '@threebugs/types';
 import { Button, buttonStyles, cn, ErrorMessage } from '@threebugs/ui';
 import { useFormats } from '@/features/auth';
@@ -53,9 +53,15 @@ export function NotificationBell() {
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
         className={cn(buttonStyles('ghost', 'sm'), 'relative w-11 px-0')}
       >
-        <Bell aria-hidden className="h-5 w-5" />
+        <BellIcon weight="duotone" aria-hidden className="h-6 w-6" />
         {unread > 0 && (
-          <span className="absolute right-0 top-0 rounded-full bg-brand-orange px-1.5 text-xs text-black">{unread > 99 ? '99+' : unread}</span>
+          // A new number pops in again.
+          <span
+            key={unread}
+            className="badge-pop absolute right-0 top-0 rounded-full bg-brand-orange px-1.5 text-xs text-black"
+          >
+            {unread > 99 ? '99+' : unread}
+          </span>
         )}
       </button>
       <div
@@ -65,7 +71,7 @@ export function NotificationBell() {
         role="region"
         aria-label="Notifications"
         onScroll={handleScroll}
-        className="inset-x-2 bottom-auto top-16 m-0 max-h-[75vh] w-auto overflow-y-auto rounded-xl border border-line bg-bg-card p-4 text-text-light shadow-2xl md:left-[15.5rem] md:right-auto md:top-3 md:w-96"
+        className="inset-x-2 bottom-auto top-16 m-0 max-h-[75vh] w-auto overflow-y-auto rounded-xl border border-line bg-bg-card p-4 text-text-light shadow-2xl md:left-[calc(var(--sidebar)+0.5rem)] md:right-auto md:top-3 md:w-96"
       >
         <h2 className="mb-3 font-semibold">Notifications</h2>
         <ErrorMessage error={error} onRetry={() => refetch()} />
