@@ -125,6 +125,32 @@ body {
   border-width: 0 2px 2px 0;
 }
 
+/* The plate behind the name in the logo. It fades out to the right. */
+.name-plate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid #FF6A00;
+  background: linear-gradient(135deg, #FF6A00 4.95px, rgba(255, 106, 0, 0.22) 4.95px);
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%, 0 6px);
+  mask: linear-gradient(to right, #000, transparent);
+}
+
+/* A button without its top left corner. The gradient draws the missing edge. */
+.cut-corner {
+  background-image: linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--field) calc(50% - 0.75px), var(--field) calc(50% + 0.75px), transparent calc(50% + 0.75px));
+  background-size: 10px 10px;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+}
+
+/* The cut also hides an outline outside the button. */
+.cut-corner:focus-visible {
+  outline-offset: -4px;
+}
+
 /* Custom grid patterns */
 .swiss-grid {
   background-size: 40px 40px;
@@ -222,10 +248,30 @@ select {
   background-color: rgb(0 0 0 / 0.5);
 }
 
+/* The grid of the homepage fades out, with a warm light at the top. */
+.hero-grid {
+  background-color: rgba(255, 106, 0, 0.12);
+  mask: radial-gradient(70% 36rem at 70% 0, #000, transparent);
+}
+
 /* A soft light over the grid, behind the greeting. */
 .dashboard-glow {
   background-color: rgba(255, 106, 0, 0.1);
   mask: radial-gradient(60% 100% at 20% 0, #000, transparent);
+}
+
+/* A card with a little light from above. */
+.panel {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg-card), var(--text-light) 3%), var(--bg-card) 8rem);
+}
+
+.hatch {
+  background-image: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 6px);
+}
+
+/* Cuts a bar into thin lines. */
+.ticks {
+  mask: repeating-linear-gradient(to right, #000 0 3px, transparent 3px 6px);
 }
 
 /* Motion. Everything below rests in its final state, so it is complete without the animations. */
@@ -233,18 +279,6 @@ select {
   syntax: "<angle>";
   inherits: false;
   initial-value: 0deg;
-}
-
-@property --count {
-  syntax: "<integer>";
-  inherits: true;
-  initial-value: 0;
-}
-
-/* A percentage that counts up. Hide it from screen readers and say the number in words. */
-.count-up::after {
-  counter-reset: count var(--count);
-  content: counter(count) "%";
 }
 
 .beam::after {
@@ -259,36 +293,9 @@ select {
   pointer-events: none;
 }
 
-/* A light that follows the pointer. */
-.spotlight {
-  position: relative;
-  isolation: isolate;
-  transition: border-color 0.15s ease, translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.spotlight::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: radial-gradient(16rem circle at var(--x, 50%) var(--y, 0%), rgba(255, 106, 0, 0.16), transparent);
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-
-.spotlight:hover::before,
-.spotlight:focus-visible::before {
-  opacity: 1;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
-  }
-
-  .spotlight:hover {
-    translate: 0 -2px;
   }
 
   /* --i is the place in the list, so that one follows the other. */
@@ -300,17 +307,26 @@ select {
     animation: reveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 80ms) backwards;
   }
 
+  @supports (animation-timeline: view()) {
+    .scroll-in {
+      animation: rise linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 50%;
+    }
+  }
+
   .grow {
     transform-origin: left;
     animation: grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
   }
 
-  .draw {
-    animation: draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  .grow-up {
+    transform-origin: bottom;
+    animation: grow-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 40ms) backwards;
   }
 
-  .count-up::after {
-    animation: count-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  .draw {
+    animation: draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
   }
 
   .pop {
@@ -420,6 +436,10 @@ select {
   }
 }
 
+@keyframes grow-up {
+  from { transform: scaleY(0); }
+}
+
 @keyframes swap {
   from { opacity: 0; filter: blur(2px); transform: scale(0.5); }
 }
@@ -454,10 +474,6 @@ select {
 
 @keyframes draw {
   from { stroke-dasharray: 0 100; }
-}
-
-@keyframes count-up {
-  from { --count: 0; }
 }
 
 @keyframes pop {
