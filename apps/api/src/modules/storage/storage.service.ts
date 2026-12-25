@@ -13,9 +13,18 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { visibleProjects } from '../../core/prisma/visible-projects';
-import { MalwareScannerService } from './malware-scanner.service';
 import { InitiateUploadDto, CompleteUploadDto } from './dto';
 import { ScanStatus, PresignedPartUrlDto, TenantContext } from '@threebugs/types';
+
+const PROGRAMS = /\.(exe|dll|bat|cmd|sh|vbs|js|msi|com|scr|ps1)$/i;
+const PROGRAM_TYPES = ['application/x-msdownload', 'application/x-sh'];
+
+/** Goes by the name and type only. Nothing looks for viruses, so no file is called clean. */
+function assertNoProgram({ filename, mimeType }: { filename: string; mimeType: string }) {
+  if (PROGRAMS.test(filename) || PROGRAM_TYPES.includes(mimeType)) {
+    throw new BadRequestException('Programs and scripts cannot be uploaded');
+  }
+}
 
 @Injectable()
 export class StorageService {
@@ -27,7 +36,6 @@ export class StorageService {
   constructor(
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
-    private readonly malwareScanner: MalwareScannerService,
   ) {
     const accountId = this.configService.get<string>('R2_ACCOUNT_ID', 'placeholder_account');
     const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID', 'placeholder_key');
@@ -51,6 +59,7 @@ export class StorageService {
    * Initiates Cloudflare R2 multipart upload session
    */
   async initiateMultipartUpload(orgId: string, uploaderId: string, dto: InitiateUploadDto) {
+    assertNoProgram(dto);
     const sanitizedFilename = dto.filename.replace(/[^a-zA-Z0-9.-]/g, '_');
     const fileKey = `${orgId}/${new Date().getFullYear()}/${new Date().getMonth() + 1}/${randomUUID()}-${sanitizedFilename}`;
 
@@ -101,6 +110,7 @@ export class StorageService {
    */
   async completeMultipartUpload(orgId: string, uploaderId: string, dto: CompleteUploadDto) {
     this.assertOwnFileKey(orgId, dto.fileKey);
+    assertNoProgram(dto);
     try {
       const command = new CompleteMultipartUploadCommand({
         Bucket: this.bucketName,
@@ -122,7 +132,7 @@ export class StorageService {
 
     const publicUrl = `${this.publicDomain}/${dto.fileKey}`;
 
-    const attachment = await this.prisma.attachment.create({
+    return this.prisma.attachment.create({
       data: {
         organizationId: orgId,
         workspaceId: dto.workspaceId || null,
@@ -133,16 +143,8 @@ export class StorageService {
         mimeType: dto.mimeType,
         sizeBytes: dto.sizeBytes,
         publicUrl,
-        scanStatus: ScanStatus.PENDING,
       },
     });
-
-    // Trigger async malware scan
-    this.malwareScanner.scanAttachment(attachment.id, (key) => this.deleteFromR2(key)).catch((err) => {
-      this.logger.error(`Background malware scan failed for attachment ${attachment.id}: ${err.message}`);
-    });
-
-    return attachment;
   }
 
   /** Stores a small JPEG that came through the API. Belongs to no project, so only its owner feature shows it. */
@@ -172,8 +174,6 @@ export class StorageService {
         mimeType,
         sizeBytes: image.length,
         publicUrl: `${this.publicDomain}/${fileKey}`,
-        scanStatus: ScanStatus.CLEAN,
-        scannedAt: new Date(),
       },
     });
   }
