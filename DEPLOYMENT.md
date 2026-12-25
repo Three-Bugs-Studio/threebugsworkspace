@@ -102,7 +102,7 @@ Do not end the addresses with a `/`. Do not set `PORT` or `NODE_ENV`, because Re
 
 ## 6. Check it
 
-- [ ] <https://api.workspace.3bstudio.me/api/v1/auth/me> answers with `401`. That is correct: the API runs, and you are not logged in.
+- [ ] <https://api.workspace.3bstudio.me/api/v1/health> answers with `{"status":"ok"}`.
 - [ ] Create your account on <https://workspace.3bstudio.me/register>. You become the owner of a new studio.
 - [ ] Reload the page. You are still logged in.
 - [ ] Create a project and a task. Open the board in a second window and move the task: it also moves in the first.
@@ -135,13 +135,17 @@ Preview pages that Vercel builds for pull requests cannot log in, because they a
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From GitHub |
 | `GITHUB_CALLBACK_URL` | `https://api.workspace.3bstudio.me/api/v1/auth/github/callback` |
 
+**Keep the API awake.** Let a free timer service such as [cron-job.org](https://cron-job.org) open `https://api.workspace.3bstudio.me/api/v1/health` every 10 minutes, from 7:00 to midnight. This address does not use the database.
+
+Do not run it all night: Render gives 750 free hours a month for **all** your free services together, and suspends them all when the hours are used up. While the API is awake, it also looks for recurring tasks every 15 minutes, which uses compute hours of Neon. Check the usage on both sites after the first week.
+
 **Pictures in tickets.** Create an R2 bucket at Cloudflare and keep it **private**. Create a key that may only read and write that bucket. Then add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET_NAME` on Render. Tickets work without pictures until then.
 
 **Billing.** Leave the Stripe settings out. Everything is then free for every studio.
 
 ## Limits of the free plans
 
-- **The API sleeps** after 15 minutes without visitors, and needs about a minute to wake up. The first page then loads slowly.
+- **The API sleeps** after 15 minutes without visitors, and needs about a minute to wake up. The first page then loads slowly. "Keep the API awake" above avoids this during the day.
 - **Recurring tasks** are not created while the API sleeps. It checks for them when it wakes up.
 - **Anyone who finds the address can sign up.** They get their own empty studio and cannot see yours.
 
