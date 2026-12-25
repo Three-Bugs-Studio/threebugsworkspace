@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { LabelDto } from '@threebugs/types';
-import { Button, confirm, Dialog, ErrorMessage, Field, inputStyles, listMotion } from '@threebugs/ui';
+import { Button, closeDialog, confirm, Dialog, ErrorMessage, Field, inputStyles, listMotion } from '@threebugs/ui';
 import { useCreateLabel, useDeleteLabel, useLabels } from '../hooks/use-tasks';
 import { LabelChip } from './label-chip';
 
@@ -70,7 +70,7 @@ export function LabelsDialog({ projectId, onClose }: { projectId: string; onClos
           </div>
           <ErrorMessage error={create.error ?? remove.error} />
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={closeDialog}>
               Close
             </Button>
             <Button type="submit" isLoading={create.isPending}>
