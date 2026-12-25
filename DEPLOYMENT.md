@@ -142,7 +142,31 @@ Do not run it all night: Render gives 750 free hours a month for **all** your fr
 
 **Pictures in tickets.** Create an R2 bucket at Cloudflare and keep it **private**. Create a key that may only read and write that bucket. Then add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET_NAME` on Render. Tickets work without pictures until then.
 
-**Billing.** Leave the Stripe settings out. Everything is then free for every studio.
+**Billing.** Leave the Paddle settings out, and everything is free for every studio. To take payments, do this in a [sandbox account](https://sandbox-vendors.paddle.com/signup) first, where no real money moves. Then do it again in your live account, which has its own keys.
+
+1. **Catalog:** create three products: Starter, Pro and Unlimited. Give each one a monthly price, with a quantity of exactly 1. The amounts must be the same as in [`packages/types/src/plans.ts`](packages/types/src/plans.ts), because the website shows those.
+2. **Checkout > Checkout settings:** set the default payment link to `https://workspace.3bstudio.me/pay`. Paddle must approve the website first, but not in the sandbox.
+3. **Events > Notifications:** send all `subscription` events to `https://api.workspace.3bstudio.me/api/v1/billing/webhook`.
+4. **My account > Settings > Authentication:** create a client-side token and an API key. The key may read and write customers, customer portal sessions, subscriptions and transactions, and read discounts.
+5. On Render, add `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` (the secret key of step 3), `PADDLE_PRICE_STARTER`, `PADDLE_PRICE_PRO` and `PADDLE_PRICE_UNLIMITED` (each starts with `pri_`). **From this moment the limits count:** every studio without a subscription is on the free plan.
+6. On Vercel, add `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN` and deploy again. This token is public.
+
+When a payment fails, the studio keeps its plan while Paddle tries again. When Paddle gives up, it cancels or pauses the subscription, and the studio is on the free plan. Nothing is deleted.
+
+**Before you open payments in the live account:**
+
+- Tell the owners of studios with more than 3 open projects by email, some days before step 5. They keep all their projects, but cannot add one without paying. This finds them, and changes nothing:
+
+  ```sql
+  SELECT o."name", u."email", count(DISTINCT p."id") AS open_projects
+  FROM "tb_organizations" o
+  JOIN "tb_projects" p ON p."organizationId" = o."id" AND p."status" IN ('PLANNED', 'ACTIVE', 'ON_HOLD')
+  JOIN "tb_users" u ON u."organizationId" = o."id" AND u."role" = 'OWNER'
+  GROUP BY o."name", u."email"
+  HAVING count(DISTINCT p."id") > 3;
+  ```
+
+- Remove "Coming soon" and "The paid plans are not open yet" from the prices on the homepage, and check the same promise on the terms and privacy pages.
 
 ## Limits of the free plans
 
