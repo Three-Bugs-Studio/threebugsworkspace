@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { CONNECTION_PROVIDERS, ConnectionDto, ConnectionProvider } from '@threebugs/types';
-import { Badge, Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Badge, Button, confirm, Dialog, ErrorMessage, Field, inputStyles, toast } from '@threebugs/ui';
+import { CopyField } from '@/components/copy-field';
 import { useConnections, useDeleteConnection, useSaveConnection } from '../hooks/use-connections';
 
 const TEXTS: Record<ConnectionProvider, { name: string; use: string; steps: string }> = {
@@ -46,12 +47,6 @@ export function ConnectionsDialog({ projectId, onClose }: { projectId: string; o
   );
 }
 
-const CopyField = ({ label, value }: { label: string; value: string }) => (
-  <Field label={label}>
-    <input readOnly value={value} onFocus={(event) => event.target.select()} className={inputStyles} />
-  </Field>
-);
-
 interface ConnectionProps {
   projectId: string;
   provider: ConnectionProvider;
@@ -78,11 +73,12 @@ function Connection({ projectId, provider, connection }: ConnectionProps) {
       onSuccess: () => {
         setToken('');
         setSecret('');
+        toast(`${name} is connected`);
       },
     });
   };
-  const handleDelete = () => {
-    if (window.confirm(`Disconnect ${name}? Its events will no longer arrive.`)) {
+  const handleDelete = async () => {
+    if (await confirm({ title: `Disconnect ${name}?`, text: 'Its events will no longer arrive.', action: 'Disconnect' })) {
       remove.mutate(undefined, { onSuccess: () => save.reset() });
     }
   };
@@ -150,12 +146,12 @@ function Connection({ projectId, provider, connection }: ConnectionProps) {
         <ErrorMessage error={save.error ?? remove.error} />
         <div className="flex gap-3">
           {(!connection || provider !== 'NETLIFY') && (
-            <Button type="submit" size="sm" disabled={isBusy}>
+            <Button type="submit" size="sm" isLoading={save.isPending} disabled={isBusy}>
               {connection ? 'Save' : `Connect ${name}`}
             </Button>
           )}
           {connection && (
-            <Button type="button" variant="danger" size="sm" disabled={isBusy} onClick={handleDelete}>
+            <Button type="button" variant="danger" size="sm" isLoading={remove.isPending} disabled={isBusy} onClick={handleDelete}>
               Disconnect
             </Button>
           )}
