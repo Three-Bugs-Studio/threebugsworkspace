@@ -7,6 +7,12 @@ const linkStyles = buttonStyles('secondary');
 export const OAuthButtons: React.FC = () => {
   return (
     <>
+      <div className="flex items-center gap-3 text-xs text-text-muted">
+        <span className="h-px flex-1 bg-line" />
+        or continue with
+        <span className="h-px flex-1 bg-line" />
+      </div>
+
       <div className="grid grid-cols-2 gap-3">
         <a href={`${apiUrl}/api/v1/auth/google`} className={linkStyles}>
           <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24">
@@ -23,12 +29,6 @@ export const OAuthButtons: React.FC = () => {
           </svg>
           GitHub
         </a>
-      </div>
-
-      <div className="flex items-center gap-3 text-xs text-text-muted">
-        <span className="h-px flex-1 bg-line" />
-        or with email
-        <span className="h-px flex-1 bg-line" />
       </div>
     </>
   );
