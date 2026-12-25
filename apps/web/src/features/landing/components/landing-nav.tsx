@@ -4,9 +4,9 @@ import { buttonStyles } from '@threebugs/ui';
 import { Logo } from '@/components/logo';
 
 const LINKS = [
-  { href: '#studios', label: 'For studios' },
-  { href: '#clients', label: 'For clients' },
-  { href: '#how-it-works', label: 'How it works' },
+  { href: '/#studios', label: 'For studios' },
+  { href: '/#clients', label: 'For clients' },
+  { href: '/#how-it-works', label: 'How it works' },
 ];
 
 export function LandingNav() {
