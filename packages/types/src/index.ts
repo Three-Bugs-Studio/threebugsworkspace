@@ -271,13 +271,19 @@ export enum NotificationType {
   ASSIGNED = 'ASSIGNED',
   COMMENTED = 'COMMENTED',
   MENTIONED = 'MENTIONED',
+  TICKET_OPENED = 'TICKET_OPENED',
+  TICKET_UPDATED = 'TICKET_UPDATED',
+  IDEA_UPDATED = 'IDEA_UPDATED',
 }
 
 export interface NotificationDto {
   id: string;
   type: NotificationType;
   actor: PersonDto;
-  task: { id: string; title: string; projectId: string };
+  /** Of the task, ticket or idea that it is about. */
+  title: string;
+  /** Where the website shows it. */
+  path: string;
   readAt?: string | null;
   createdAt: string;
 }
@@ -286,6 +292,79 @@ export interface NotificationPageDto {
   data: NotificationDto[];
   nextCursor?: string;
   unread: number;
+}
+
+export enum TicketStatus {
+  OPEN = 'OPEN',
+  CLOSED = 'CLOSED',
+}
+
+export interface TicketDto {
+  id: string;
+  subject: string;
+  status: TicketStatus;
+  author: PersonDto;
+  assignee?: PersonDto | null;
+  project?: { id: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TicketMessageDto {
+  id: string;
+  author: PersonDto;
+  body: string;
+  createdAt: string;
+}
+
+export interface TicketDetailDto extends TicketDto {
+  messages: TicketMessageDto[];
+  /** Works for one hour. */
+  screenshotUrl?: string;
+  /** Only for the team. */
+  details?: {
+    userAgent?: string | null;
+    viewport?: string | null;
+    autoReplySentAt?: string | null;
+    autoReplyError?: string | null;
+  };
+}
+
+export interface TicketFilter {
+  status?: TicketStatus;
+  assigneeId?: string;
+}
+
+export interface CreateTicketInput {
+  subject: string;
+  body: string;
+  projectId?: string;
+  viewport?: string;
+}
+
+export interface UpdateTicketInput {
+  status?: TicketStatus;
+  assigneeId?: string | null;
+}
+
+export enum IdeaStatus {
+  NEW = 'NEW',
+  PLANNED = 'PLANNED',
+  IN_PROGRESS = 'IN_PROGRESS',
+  RELEASED = 'RELEASED',
+  DECLINED = 'DECLINED',
+}
+
+export interface IdeaDto {
+  id: string;
+  title: string;
+  description?: string | null;
+  status: IdeaStatus;
+  votes: number;
+  hasVoted: boolean;
+  /** Only for the team: clients of different companies do not learn about each other. */
+  author?: PersonDto;
+  createdAt: string;
 }
 
 export interface AuditLogDto {

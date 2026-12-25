@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   S3Client,
@@ -7,6 +7,7 @@ import {
   CompleteMultipartUploadCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
@@ -142,6 +143,39 @@ export class StorageService {
     });
 
     return attachment;
+  }
+
+  /** Stores a small JPEG that came through the API. Belongs to no project, so only its owner feature shows it. */
+  async storeJpeg(orgId: string, uploaderId: string, filename: string, image: Buffer) {
+    if (image.subarray(0, 3).toString('hex') !== 'ffd8ff') {
+      throw new BadRequestException('The picture must be a JPEG');
+    }
+    if (!this.configService.get('R2_ACCESS_KEY_ID')) {
+      throw new ServiceUnavailableException('Pictures cannot be saved, because file storage is not set up');
+    }
+    const fileKey = `${orgId}/screenshots/${randomUUID()}.jpg`;
+    const mimeType = 'image/jpeg';
+    try {
+      await this.s3Client.send(
+        new PutObjectCommand({ Bucket: this.bucketName, Key: fileKey, Body: image, ContentType: mimeType }),
+      );
+    } catch (err: any) {
+      this.logger.error(`Failed to store ${fileKey}: ${err.message}`);
+      throw new ServiceUnavailableException('The picture could not be saved. Please try again.');
+    }
+    return this.prisma.attachment.create({
+      data: {
+        organizationId: orgId,
+        uploaderId,
+        filename,
+        fileKey,
+        mimeType,
+        sizeBytes: image.length,
+        publicUrl: `${this.publicDomain}/${fileKey}`,
+        scanStatus: ScanStatus.CLEAN,
+        scannedAt: new Date(),
+      },
+    });
   }
 
   /**

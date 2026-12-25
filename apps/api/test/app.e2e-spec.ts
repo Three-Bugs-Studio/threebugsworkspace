@@ -1,5 +1,6 @@
 import { ChildProcess, spawn } from 'child_process';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
+import { createServer as createHttpServer } from 'http';
 import { AddressInfo, createServer, Server } from 'net';
 import { io } from 'socket.io-client';
 import { PrismaClient } from '@threebugs/database';
@@ -14,6 +15,8 @@ if (!databaseUrl) throw new Error('Set E2E_DATABASE_URL to a throwaway, migrated
 const run = randomUUID().slice(0, 8);
 const mails: string[] = [];
 let smtp: Server;
+let files: ReturnType<typeof createHttpServer>;
+const storedFiles = new Map<string, { type?: string; content: Buffer }>();
 let api: ChildProcess;
 let base: string;
 
@@ -49,6 +52,21 @@ const createSmtpSink = () =>
       }
     });
     socket.on('error', () => undefined);
+  });
+
+/** Just enough of R2 to store a file and give it back. */
+const createFileStore = () =>
+  createHttpServer(async (request, response) => {
+    const path = request.url!.split('?')[0];
+    if (request.method === 'PUT') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      storedFiles.set(path, { type: request.headers['content-type'], content: Buffer.concat(chunks) });
+      response.end();
+      return;
+    }
+    const file = storedFiles.get(path);
+    response.writeHead(file ? 200 : 404, { 'content-type': file?.type ?? 'text/plain' }).end(file?.content);
   });
 
 // Above the default of 5, so that the tests can create enough accounts within a minute.
@@ -110,7 +128,14 @@ describe('API', () => {
 
     base = `http://127.0.0.1:${port}/api/v1`;
     let output = '';
-    api = startApi({ PORT: String(port), SMTP_URL: `smtp://127.0.0.1:${smtpPort}` });
+    files = createFileStore();
+    api = startApi({
+      PORT: String(port),
+      SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,
+      R2_ENDPOINT: `http://127.0.0.1:${await listen(files)}`,
+      R2_ACCESS_KEY_ID: 'test',
+      R2_SECRET_ACCESS_KEY: 'test',
+    });
     api.stdout!.on('data', (chunk) => (output += chunk));
     api.stderr!.on('data', (chunk) => (output += chunk));
     while (!output.includes('API Server running')) {
@@ -131,6 +156,7 @@ describe('API', () => {
   afterAll(() => {
     api?.kill();
     smtp?.close();
+    files?.close();
   });
 
   it('refuses to start with the public example secret', async () => {
@@ -481,7 +507,8 @@ describe('API', () => {
 
       const { data, unread } = await notifications(member);
       expect(unread).toBe(1);
-      expect(data[0]).toMatchObject({ type: 'ASSIGNED', task: { id: open }, actor: { name: 'Tess' }, readAt: null });
+      expect(data[0]).toMatchObject({ type: 'ASSIGNED', title: 'Open', actor: { name: 'Tess' }, readAt: null });
+      expect(data[0].path).toBe(tasks.replace('/tasks', `?task=${open}`));
       expect((await call('POST', `/notifications/${data[0].id}/read`, { as: client })).status).toBe(404);
       expect((await call('POST', `/notifications/${data[0].id}/read`, { as: member })).status).toBe(204);
       expect((await notifications(member)).unread).toBe(0);
@@ -510,7 +537,7 @@ describe('API', () => {
       const body = { body: '@Clio and @Mai Tran' };
       expect((await call('POST', `${tasks}/${internal}/comments`, { as: owner, body })).status).toBe(201);
       expect((await notifications(client)).data).toEqual([]);
-      expect((await notifications(member)).data[0].task.id).toBe(internal);
+      expect((await notifications(member)).data[0].path).toBe(tasks.replace('/tasks', `?task=${internal}`));
       // A task that becomes internal later also disappears from the list.
       const visible = { body: '@Clio' };
       await call('POST', `${tasks}/${open}/comments`, { as: owner, body: visible });
@@ -743,6 +770,146 @@ describe('API', () => {
         expect(log).toContain(`"${action}"`);
       }
       expect(log).not.toMatch(/base64|correct-horse|new-battery|[0-9a-f]{48}/);
+    });
+  });
+
+  describe('client feedback', () => {
+    const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+    let owner: Session;
+    let clientA: Session;
+    let clientB: Session;
+    let ticketId: string;
+    const JPEG = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), randomBytes(2000)]);
+    const latest = async (as: Session) => (await call('GET', '/notifications', { as })).body.data[0];
+    const sendPicture = (as: Session, id: string, content: Buffer, type = 'image/jpeg') =>
+      fetch(`${base}/tickets/${id}/screenshot`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${as.token}`, 'content-type': type },
+        body: new Uint8Array(content),
+      }).then(({ status }) => status);
+    const waitFor = async <T>(read: () => Promise<T | undefined | null | false>): Promise<T> => {
+      for (let i = 0; i < 60; i++) {
+        const value = await read();
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error('Waited too long');
+    };
+
+    beforeAll(async () => {
+      owner = alice;
+      [clientA, clientB] = [await register('fay'), await register('gus')];
+      await prisma.user.updateMany({
+        where: { id: { in: [clientA.user.id, clientB.user.id] } },
+        data: { role: 'CLIENT', organizationId: owner.user.organizationId },
+      });
+      await prisma.projectClient.create({ data: { userId: clientA.user.id, projectId } });
+      await prisma.user.update({ where: { id: clientA.user.id }, data: { timezone: 'Asia/Tokyo' } });
+    });
+    afterAll(() => prisma.$disconnect());
+
+    it('shows a ticket only to its author and the team', async () => {
+      const ticket = { subject: `Form ${run}`, body: 'It does not send', projectId, viewport: '390x844' };
+      const created = await call('POST', '/tickets', { as: clientA, body: ticket });
+      expect(created.status).toBe(201);
+      ticketId = created.body.id;
+      // Not shared with this client.
+      expect((await call('POST', '/tickets', { as: clientB, body: ticket })).status).toBe(404);
+      expect((await call('POST', '/tickets', { as: clientA, body: { subject: ' ', body: 'x' } })).status).toBe(400);
+
+      for (const stranger of [clientB, bob]) {
+        expect((await call('GET', `/tickets/${ticketId}`, { as: stranger })).status).toBe(404);
+        expect((await call('PATCH', `/tickets/${ticketId}`, { as: stranger, body: { status: 'CLOSED' } })).status).toBe(404);
+        expect((await call('POST', `/tickets/${ticketId}/messages`, { as: stranger, body: { body: 'hi' } })).status).toBe(404);
+        expect(await sendPicture(stranger, ticketId, JPEG)).toBe(404);
+        expect((await call('GET', '/tickets', { as: stranger })).body).toEqual([]);
+      }
+      expect((await call('GET', '/tickets?status=OPEN', { as: owner })).body.map(({ id }: { id: string }) => id)).toContain(ticketId);
+      expect((await call('GET', '/tickets?status=CLOSED', { as: owner })).body).toEqual([]);
+      expect(await latest(owner)).toMatchObject({ type: 'TICKET_OPENED', path: `/tickets/${ticketId}`, title: `Form ${run}` });
+
+      const forClient = (await call('GET', `/tickets/${ticketId}`, { as: clientA })).body;
+      expect(forClient.messages[0].body).toBe('It does not send');
+      expect(forClient.details).toBeUndefined();
+    });
+
+    it('confirms a ticket by email and records it', async () => {
+      const { details } = await waitFor(async () => {
+        const { body } = await call('GET', `/tickets/${ticketId}`, { as: owner });
+        return body.details.autoReplySentAt && body;
+      });
+      expect(details).toMatchObject({ viewport: '390x844', autoReplyError: null });
+      const mail = mails.find((each) => each.includes(`To: ${clientA.user.email}`) && each.includes('We received'))!;
+      expect(mail).toContain(`/tickets/${ticketId}`);
+      expect(mail).toContain('(Asia/Tokyo)');
+    });
+
+    it('stores one picture, and only a real JPEG', async () => {
+      expect(await sendPicture(clientA, ticketId, Buffer.from('<svg onload=alert(1)>'))).toBe(400);
+      expect(await sendPicture(clientA, ticketId, JPEG, 'image/png')).toBe(400);
+      expect(await sendPicture(clientA, ticketId, Buffer.concat([JPEG, Buffer.alloc(4 * 1024 * 1024)]))).toBe(413);
+      expect(await sendPicture(owner, ticketId, JPEG)).toBe(403);
+      expect(await sendPicture(clientA, ticketId, JPEG)).toBe(204);
+      expect(await sendPicture(clientA, ticketId, JPEG)).toBe(409);
+
+      const { screenshotUrl } = (await call('GET', `/tickets/${ticketId}`, { as: clientA })).body;
+      const picture = await fetch(screenshotUrl);
+      expect(picture.headers.get('content-type')).toBe('image/jpeg');
+      expect(Buffer.from(await picture.arrayBuffer()).equals(JPEG)).toBe(true);
+      // The other way to a file must not open it for another client.
+      const { screenshotId } = await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } });
+      expect((await call('GET', `/storage/attachments/${screenshotId}`, { as: clientB })).status).toBe(404);
+    });
+
+    it('assigns, answers, closes and reopens a ticket', async () => {
+      const change = (as: Session, body: object) => call('PATCH', `/tickets/${ticketId}`, { as, body });
+      expect((await change(clientA, { assigneeId: owner.user.id })).status).toBe(403);
+      expect((await change(owner, { assigneeId: clientB.user.id })).status).toBe(400);
+      expect((await change(owner, { assigneeId: bob.user.id })).status).toBe(400);
+      expect((await change(owner, { assigneeId: owner.user.id })).status).toBe(204);
+      expect((await call('GET', `/tickets?assigneeId=${owner.user.id}`, { as: owner })).body).toHaveLength(1);
+
+      const answer = await call('POST', `/tickets/${ticketId}/messages`, { as: owner, body: { body: 'Fixed now' } });
+      expect(answer.status).toBe(201);
+      expect(await latest(clientA)).toMatchObject({ type: 'TICKET_UPDATED', path: `/tickets/${ticketId}` });
+      await waitFor(async () => mails.some((mail) => mail.includes(`To: ${clientA.user.email}`) && mail.includes('updated the ticket')));
+
+      expect((await change(owner, { status: 'CLOSED' })).status).toBe(204);
+      const status = async () => (await call('GET', `/tickets/${ticketId}`, { as: clientA })).body.status;
+      expect(await status()).toBe('CLOSED');
+      await call('POST', `/tickets/${ticketId}/messages`, { as: clientA, body: { body: 'Still broken' } });
+      expect(await status()).toBe('OPEN');
+      expect((await change(clientA, { status: 'CLOSED' })).status).toBe(204);
+      expect((await call('GET', '/organizations/team', { as: clientA })).status).toBe(403);
+    });
+
+    it('counts one vote per person, and finds ideas by their words', async () => {
+      const { body: idea } = await call('POST', '/ideas', { as: clientA, body: { title: `Pay online ${run}`, description: 'By card' } });
+      const vote = () => call('PUT', `/ideas/${idea.id}/vote`, { as: clientB });
+      expect((await Promise.all([vote(), vote(), vote()])).map(({ status }) => status)).toEqual([204, 204, 204]);
+      const list = async (as: Session, search = '') =>
+        (await call('GET', `/ideas?search=${encodeURIComponent(search)}`, { as })).body;
+
+      const [forClient] = await list(clientB, 'CARD pay');
+      expect(forClient).toMatchObject({ id: idea.id, votes: 2, hasVoted: true, status: 'NEW' });
+      expect(forClient.author).toBeUndefined();
+      expect((await list(owner, 'online'))[0].author.name).toBe('fay');
+      expect(await list(owner, 'crypto')).toEqual([]);
+      expect(await list(owner, '100%_')).toEqual([]);
+      expect(await list(bob)).toEqual([]);
+
+      const change = (as: Session) => call('PATCH', `/ideas/${idea.id}`, { as, body: { status: 'PLANNED' } });
+      expect((await change(clientA)).status).toBe(403);
+      expect((await change(bob)).status).toBe(404);
+      expect((await change(owner)).status).toBe(204);
+      for (const voter of [clientA, clientB]) {
+        expect(await latest(voter)).toMatchObject({ type: 'IDEA_UPDATED', path: '/ideas', title: `Pay online ${run}` });
+      }
+      await call('DELETE', `/ideas/${idea.id}/vote`, { as: clientB });
+      expect((await list(clientB))[0]).toMatchObject({ votes: 1, hasVoted: false });
+      expect((await call('PUT', `/ideas/${idea.id}/vote`, { as: bob })).status).toBe(404);
+      expect((await call('DELETE', `/ideas/${idea.id}`, { as: clientA })).status).toBe(403);
+      expect((await call('DELETE', `/ideas/${idea.id}`, { as: owner })).status).toBe(204);
     });
   });
 

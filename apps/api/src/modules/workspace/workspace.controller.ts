@@ -44,6 +44,13 @@ export class WorkspaceController {
     });
   }
 
+  @Get('team')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @ApiOperation({ summary: 'List the names of everyone who is not a client' })
+  async listTeam(@Tenant() tenant: TenantContext) {
+    return this.membersService.listTeam(tenant.organizationId);
+  }
+
   @Get('members')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'List everyone in the organization' })

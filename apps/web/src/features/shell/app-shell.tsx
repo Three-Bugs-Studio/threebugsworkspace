@@ -14,6 +14,8 @@ import { NotificationBell } from '@/features/notifications';
 const LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/projects', label: 'Projects' },
+  { href: '/tickets', label: 'Tickets' },
+  { href: '/ideas', label: 'Ideas' },
 ] as const;
 
 const PEOPLE_LINK = { href: '/people', label: 'People' } as const;
@@ -56,7 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="sr-only sm:not-sr-only">Three Bugs</span>
         </Link>
 
-        <nav aria-label="Main" className="order-last flex w-full justify-between overflow-x-auto md:order-none md:justify-start md:gap-1 md:flex-col">
+        <nav aria-label="Main" className="order-last flex w-full justify-between gap-3 overflow-x-auto md:order-none md:justify-start md:gap-1 md:flex-col">
           {links.map(({ href, label }) => {
             const isActive = pathname.startsWith(href);
             return (

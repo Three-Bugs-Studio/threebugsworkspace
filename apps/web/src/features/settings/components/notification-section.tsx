@@ -3,6 +3,7 @@
 import React from 'react';
 import { NotificationType, ProfileDto } from '@threebugs/types';
 import { ErrorMessage } from '@threebugs/ui';
+import { useCanManagePeople } from '@/features/auth';
 import { useUpdateProfile } from '../hooks/use-settings';
 import { Section } from './section';
 
@@ -10,6 +11,9 @@ const LABELS: Record<NotificationType, string> = {
   [NotificationType.ASSIGNED]: 'A task is assigned to me',
   [NotificationType.MENTIONED]: 'Someone mentions me',
   [NotificationType.COMMENTED]: 'Someone comments on my task',
+  [NotificationType.TICKET_OPENED]: 'A client opens a ticket',
+  [NotificationType.TICKET_UPDATED]: 'My ticket is answered or changed',
+  [NotificationType.IDEA_UPDATED]: 'An idea I voted for moves on',
 };
 
 const toggle = (list: NotificationType[], type: NotificationType) =>
@@ -17,6 +21,11 @@ const toggle = (list: NotificationType[], type: NotificationType) =>
 
 export function NotificationSection({ me }: { me: ProfileDto }) {
   const update = useUpdateProfile();
+  const canManageStudio = useCanManagePeople();
+  // Only owners and admins are told about new tickets.
+  const types = (Object.keys(LABELS) as NotificationType[]).filter(
+    (type) => type !== NotificationType.TICKET_OPENED || canManageStudio,
+  );
 
   return (
     <Section title="Notifications">
@@ -30,7 +39,7 @@ export function NotificationSection({ me }: { me: ProfileDto }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
-          {(Object.keys(LABELS) as NotificationType[]).map((type) => (
+          {types.map((type) => (
             <tr key={type}>
               <th scope="row" className="py-3 pr-2 font-normal">{LABELS[type]}</th>
               <td className="text-center">

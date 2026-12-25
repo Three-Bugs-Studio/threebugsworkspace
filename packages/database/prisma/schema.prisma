@@ -76,6 +76,8 @@ model Organization {
   customDomains CustomDomain[]
   attachments   Attachment[]
   labels        Label[]
+  tickets       Ticket[]
+  ideas         Idea[]
 
   @@map("tb_organizations")
 }
@@ -115,14 +117,19 @@ model User {
   notifications       Notification[]     @relation("NotificationRecipient")
   causedNotifications Notification[]     @relation("NotificationActor")
   accountTokens       AccountToken[]
+  tickets             Ticket[]           @relation("TicketAuthor")
+  assignedTickets     Ticket[]           @relation("TicketAssignee")
+  ticketMessages      TicketMessage[]
+  ideas               Idea[]
+  ideaVotes           IdeaVote[]
   /// Sessions from before this moment are over.
   passwordChangedAt   DateTime?
   /// Empty: use the time zone of the organization.
   timezone            String?
   /// Kinds that do not show up in the bell. Stored as "off", so that a new kind starts switched on.
   mutedNotifications  NotificationType[] @default([])
-  /// Kinds that are also sent by email.
-  emailNotifications  NotificationType[] @default([])
+  /// Kinds that are also sent by email. Answers to a ticket are, because clients rarely have the app open.
+  emailNotifications  NotificationType[] @default([TICKET_UPDATED])
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
@@ -177,6 +184,7 @@ model Project {
   workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   tasks          Task[]
   clients        ProjectClient[]
+  tickets        Ticket[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
@@ -247,6 +255,7 @@ model Attachment {
   scanResult     String?
   uploadedAt     DateTime     @default(now())
   scannedAt      DateTime?
+  ticket         Ticket?
 
   @@index([organizationId])
   @@map("tb_attachments")
@@ -350,6 +359,9 @@ enum NotificationType {
   ASSIGNED
   COMMENTED
   MENTIONED
+  TICKET_OPENED
+  TICKET_UPDATED
+  IDEA_UPDATED
 }
 
 model Notification {
@@ -358,8 +370,13 @@ model Notification {
   user      User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
   actorId   String
   actor     User             @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
-  taskId    String
-  task      Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// What it is about: exactly one of these is set.
+  taskId    String?
+  task      Task?            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  ticketId  String?
+  ticket    Ticket?          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ideaId    String?
+  idea      Idea?            @relation(fields: [ideaId], references: [id], onDelete: Cascade)
   type      NotificationType
   readAt    DateTime?
   createdAt DateTime         @default(now())
@@ -367,7 +384,102 @@ model Notification {
   @@index([userId, createdAt])
   @@index([taskId])
   @@index([actorId])
+  @@index([ticketId])
+  @@index([ideaId])
   @@map("tb_notifications")
+}
+
+enum TicketStatus {
+  OPEN
+  CLOSED
+}
+
+/// A question or problem. Clients see only their own.
+model Ticket {
+  id              String          @id @default(uuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectId       String?
+  project         Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  authorId        String
+  author          User            @relation("TicketAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  assigneeId      String?
+  assignee        User?           @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  subject         String
+  status          TicketStatus    @default(OPEN)
+  screenshotId    String?         @unique
+  screenshot      Attachment?     @relation(fields: [screenshotId], references: [id], onDelete: SetNull)
+  /// Browser and system of the author.
+  userAgent       String?
+  /// Size of their window, such as 1440x900.
+  viewport        String?
+  /// The confirmation email: when it was sent, or why it was not.
+  autoReplySentAt DateTime?
+  autoReplyError  String?
+  messages        TicketMessage[]
+  notifications   Notification[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([organizationId, updatedAt])
+  @@index([authorId])
+  @@index([assigneeId])
+  @@index([projectId])
+  @@map("tb_tickets")
+}
+
+model TicketMessage {
+  id        String   @id @default(uuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([authorId])
+  @@map("tb_ticket_messages")
+}
+
+enum IdeaStatus {
+  NEW
+  PLANNED
+  IN_PROGRESS
+  RELEASED
+  DECLINED
+}
+
+/// A wish that everyone in the organization, clients included, can see and vote for.
+model Idea {
+  id             String         @id @default(uuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  status         IdeaStatus     @default(NEW)
+  votes          IdeaVote[]
+  notifications  Notification[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([organizationId])
+  @@index([authorId])
+  @@map("tb_ideas")
+}
+
+/// One vote per person: the key makes a second one impossible.
+model IdeaVote {
+  ideaId String
+  idea   Idea   @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([ideaId, userId])
+  @@index([userId])
+  @@map("tb_idea_votes")
 }
 
 /// Append-only: a trigger refuses updates and deletes. No relations, so nothing can cascade into it.

@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@threebugs/database';
-import { InvitationStatus, JwtPayload, OrganizationMemberDto, UserRole } from '@threebugs/types';
+import { InvitationStatus, JwtPayload, OrganizationMemberDto, PersonDto, UserRole } from '@threebugs/types';
 import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { UpdateMemberDto } from './dto';
@@ -25,6 +25,15 @@ export class MembersService {
       role: role as UserRole,
       projectIds: clientProjects.map(({ projectId }) => projectId),
     }));
+  }
+
+  /** Names only: everyone on the team may see them, to assign work. */
+  async listTeam(organizationId: string): Promise<PersonDto[]> {
+    return this.prisma.user.findMany({
+      where: { organizationId, role: { not: UserRole.CLIENT } },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    });
   }
 
   /** Sets the role and, for a client, replaces the list of projects they may see. */
@@ -79,6 +88,7 @@ export class MembersService {
           data: tasks.map(({ id }) => ({ taskId: id, field: 'assignee', from: member.name })),
         });
         await tx.task.updateMany({ where: { organizationId, assigneeId: memberId }, data: { assigneeId: null } });
+        await tx.ticket.updateMany({ where: { organizationId, assigneeId: memberId }, data: { assigneeId: null } });
       }
       // An older invitation would let them take back what was just changed.
       await tx.organizationInvitation.updateMany({

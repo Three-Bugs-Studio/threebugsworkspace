@@ -15,7 +15,12 @@ export function useNotifications() {
     const reload = () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
     return connectLive((socket) => {
       socket.on('ready', reload);
-      socket.on('notification', reload);
+      socket.on('notification', () => {
+        reload();
+        // An open ticket or idea may be what it is about.
+        queryClient.invalidateQueries({ queryKey: ['tickets'] });
+        queryClient.invalidateQueries({ queryKey: ['ideas'] });
+      });
     });
   }, [queryClient]);
 
