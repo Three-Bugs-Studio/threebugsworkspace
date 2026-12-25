@@ -1,21 +1,33 @@
 import React from 'react';
+import type { Route } from 'next';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 
 interface PageHeaderProps {
   label: string;
+  /** The list this page belongs to. The label then leads back to it. */
+  backTo?: Route;
   title: string;
   description?: string | null;
   children?: React.ReactNode;
 }
 
-export function PageHeader({ label, title, description, children }: PageHeaderProps) {
+export function PageHeader({ label, backTo, title, description, children }: PageHeaderProps) {
   return (
-    <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-4 sm:mb-8">
       <div className="min-w-0">
-        <p className="font-mono text-xs uppercase tracking-widest text-brand-orange">{`// ${label}`}</p>
-        <h1 className="mt-1 break-words text-3xl font-bold">{title}</h1>
-        {description && <p className="mt-2 max-w-2xl whitespace-pre-line text-sm text-text-muted">{description}</p>}
+        {backTo ? (
+          <Link href={backTo} className="-ml-1 inline-flex items-center gap-1.5 rounded-md px-1 py-2 text-sm text-text-muted hover:text-text-light">
+            <ArrowLeft aria-hidden className="h-4 w-4" />
+            {label}
+          </Link>
+        ) : (
+          <p className="font-mono text-xs uppercase tracking-widest text-brand-orange">{`// ${label}`}</p>
+        )}
+        <h1 className="mt-1 break-words text-2xl font-bold sm:text-3xl">{title}</h1>
+        {description && <p className="mt-2 max-w-2xl whitespace-pre-line text-text-muted">{description}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-3">{children}</div>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }
