@@ -11,7 +11,7 @@ import {
 import { Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
-import { Server, Socket } from 'socket.io';
+import { Namespace, Server, Socket } from 'socket.io';
 import { JwtPayload, UserPresence, UserRole } from '@threebugs/types';
 import { allowedOrigins } from '../../core/env';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -131,6 +131,18 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @OnEvent(NOTIFICATION_CREATED)
   handleNotificationCreated(userId: string) {
     this.server.to(`user:${userId}`).emit('notification');
+  }
+
+  /** Tells people to reload their chat. Like the board, it sends no content. */
+  emitChatChanged(userIds: string[]) {
+    if (userIds.length > 0) {
+      this.server.to(userIds.map((id) => `user:${id}`)).emit('chat');
+    }
+  }
+
+  // shortcut: knows only the people on this server, share the rooms when the API runs on more than one.
+  isOnline(userId: string): boolean {
+    return (this.server as unknown as Namespace).adapter.rooms.has(`user:${userId}`);
   }
 
   private broadcastPresence(projectId: string) {

@@ -8,7 +8,7 @@ import { COLUMNS } from '../columns';
 import { useTaskActivity } from '../hooks/use-tasks';
 import { PRIORITY_LABELS } from './task-card';
 
-const FIELD_LABELS: Record<string, string> = { dueDate: 'due date' };
+const FIELD_LABELS: Record<string, string> = { startDate: 'start date', dueDate: 'due date' };
 
 const describeValue = (field: string, value?: string | null) => {
   if (!value) return 'nothing';

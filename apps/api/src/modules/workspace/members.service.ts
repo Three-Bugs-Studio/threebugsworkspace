@@ -88,6 +88,10 @@ export class MembersService {
           data: tasks.map(({ id }) => ({ taskId: id, field: 'assignee', from: member.name })),
         });
         await tx.task.updateMany({ where: { organizationId, assigneeId: memberId }, data: { assigneeId: null } });
+        await tx.recurringTask.updateMany({
+          where: { organizationId, assigneeId: memberId },
+          data: { assigneeId: null },
+        });
         await tx.ticket.updateMany({ where: { organizationId, assigneeId: memberId }, data: { assigneeId: null } });
       }
       // An older invitation would let them take back what was just changed.

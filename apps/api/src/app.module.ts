@@ -13,6 +13,8 @@ import { StorageModule } from './modules/storage';
 import { TasksModule } from './modules/tasks';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { IdeasModule } from './modules/ideas/ideas.module';
+import { ChatModule } from './modules/chat/chat.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
@@ -33,6 +35,8 @@ import { AuditModule } from './modules/audit/audit.module';
     TasksModule,
     TicketsModule,
     IdeasModule,
+    ChatModule,
+    AnalyticsModule,
     AuditModule,
   ],
   providers: [

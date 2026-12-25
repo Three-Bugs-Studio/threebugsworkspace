@@ -87,6 +87,7 @@ export class AuditInterceptor implements NestInterceptor {
         },
       }),
     comments: (id: string) => this.prisma.taskComment.findUnique({ where: { id } }),
+    'recurring-tasks': (id: string) => this.prisma.recurringTask.findUnique({ where: { id } }),
     tickets: (id: string) => this.prisma.ticket.findUnique({ where: { id } }),
     ideas: (id: string) => this.prisma.idea.findUnique({ where: { id } }),
     labels: (id: string) => this.prisma.label.findUnique({ where: { id } }),

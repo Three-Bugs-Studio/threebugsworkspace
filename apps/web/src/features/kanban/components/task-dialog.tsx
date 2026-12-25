@@ -8,6 +8,7 @@ import { TaskFormValues, useDeleteTask, useCreateTask, useLabels, useProjectPeop
 import { LabelChip } from './label-chip';
 import { PRIORITY_LABELS } from './task-card';
 import { TaskComments } from './task-comments';
+import { TaskDependencies } from './task-dependencies';
 import { TaskHistory } from './task-history';
 
 interface TaskDialogProps {
@@ -29,6 +30,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
     description: task?.description ?? '',
     status,
     priority: task?.priority ?? TaskPriority.MEDIUM,
+    startDate: task?.startDate ? String(task.startDate).slice(0, 10) : '',
     dueDate: task?.dueDate ? String(task.dueDate).slice(0, 10) : '',
     assigneeId: task?.assigneeId ?? '',
     isInternal: task?.isInternal ?? false,
@@ -111,20 +113,23 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Assigned to">
-              <select {...bind('assigneeId')}>
-                <option value="">Nobody</option>
-                {assignees.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+            <Field label="Start date">
+              <input type="date" max={values.dueDate} {...bind('startDate')} />
             </Field>
             <Field label="Due date">
-              <input type="date" {...bind('dueDate')} />
+              <input type="date" min={values.startDate} {...bind('dueDate')} />
             </Field>
           </div>
+          <Field label="Assigned to">
+            <select {...bind('assigneeId')}>
+              <option value="">Nobody</option>
+              {assignees.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
           {!readOnly && labels.length > 0 && (
             <div role="group" aria-label="Labels" className="flex flex-wrap gap-x-4 gap-y-2">
               {labels.map((label) => (
@@ -171,6 +176,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
       </form>
       {task && (
         <div className="mt-6 space-y-6 border-t border-line pt-6">
+          <TaskDependencies projectId={projectId} task={task} readOnly={readOnly} />
           <TaskComments projectId={projectId} taskId={task.id} people={task.isInternal ? team : people} />
           <details onToggle={(event) => setIsHistoryOpen(event.currentTarget.open)}>
             <summary className="mb-4 cursor-pointer font-semibold">History</summary>

@@ -1,4 +1,12 @@
 import type {
+  AnalyticsDto,
+  AnalyticsFilter,
+  ChatMessageDto,
+  ChatPageDto,
+  ChatRoomDto,
+  ChatRoomKind,
+  RecurringTaskDto,
+  RecurringTaskInput,
   AuditLogFilter,
   AuditLogPageDto,
   AuthUserResponse,
@@ -179,6 +187,35 @@ export class ThreeBugsClient {
     people: (projectId: string) => this.request<ProjectPersonDto[]>(`/projects/${projectId}/people`),
     activity: (projectId: string, id: string) =>
       this.request<TaskActivityDto[]>(`/projects/${projectId}/tasks/${id}/activity`),
+  };
+
+  /** The task waits until the other one is done. */
+  public dependencies = {
+    add: (projectId: string, id: string, dependsOnTaskId: string) =>
+      this.request<TaskDto>(`/projects/${projectId}/tasks/${id}/dependencies`, 'POST', { dependsOnTaskId }),
+    remove: (projectId: string, id: string, dependsOnTaskId: string) =>
+      this.request<TaskDto>(`/projects/${projectId}/tasks/${id}/dependencies/${dependsOnTaskId}`, 'DELETE'),
+  };
+
+  public recurringTasks = {
+    list: (projectId: string) => this.request<RecurringTaskDto[]>(`/projects/${projectId}/recurring-tasks`),
+    create: (projectId: string, data: RecurringTaskInput) =>
+      this.request<RecurringTaskDto>(`/projects/${projectId}/recurring-tasks`, 'POST', data),
+    setActive: (projectId: string, id: string, isActive: boolean) =>
+      this.request<void>(`/projects/${projectId}/recurring-tasks/${id}`, 'PATCH', { isActive }),
+    delete: (projectId: string, id: string) =>
+      this.request<void>(`/projects/${projectId}/recurring-tasks/${id}`, 'DELETE'),
+  };
+
+  public analytics = (filter: AnalyticsFilter) => this.request<AnalyticsDto>(`/analytics?${toQuery(filter)}`);
+
+  public chat = {
+    rooms: () => this.request<ChatRoomDto[]>('/chat/rooms'),
+    messages: (kind: ChatRoomKind, id: string, cursor?: string) =>
+      this.request<ChatPageDto>(`/chat/${kind}/${id}/messages?${toQuery({ cursor })}`),
+    send: (kind: ChatRoomKind, id: string, body: string) =>
+      this.request<ChatMessageDto>(`/chat/${kind}/${id}/messages`, 'POST', { body }),
+    markRead: (kind: ChatRoomKind, id: string) => this.request<void>(`/chat/${kind}/${id}/read`, 'POST'),
   };
 
   public comments = {

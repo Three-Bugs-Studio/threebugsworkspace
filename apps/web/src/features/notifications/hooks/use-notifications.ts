@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { CHAT_KEY } from '@/features/chat/hooks/use-chat';
 import { api } from '@/lib/api';
 import { connectLive } from '@/lib/live';
 
@@ -14,7 +15,12 @@ export function useNotifications() {
   useEffect(() => {
     const reload = () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
     return connectLive((socket) => {
-      socket.on('ready', reload);
+      const reloadChat = () => queryClient.invalidateQueries({ queryKey: CHAT_KEY });
+      socket.on('ready', () => {
+        reload();
+        reloadChat();
+      });
+      socket.on('chat', reloadChat);
       socket.on('notification', () => {
         reload();
         // An open ticket or idea may be what it is about.
