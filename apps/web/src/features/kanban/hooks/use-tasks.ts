@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AnswerApprovalInput,
   LabelDto,
   MoveTaskInput,
   RecurringTaskInput,
@@ -139,6 +140,18 @@ export function useRemoveDependency(projectId: string, id: string) {
   return useTaskMutation(projectId, (dependsOnTaskId: string) =>
     api.dependencies.remove(projectId, id, dependsOnTaskId),
   );
+}
+
+export function useRequestApproval(projectId: string, id: string) {
+  return useTaskMutation<void>(projectId, () => api.approvals.request(projectId, id));
+}
+
+export function useWithdrawApproval(projectId: string, id: string) {
+  return useTaskMutation<void>(projectId, () => api.approvals.withdraw(projectId, id));
+}
+
+export function useAnswerApproval(projectId: string, id: string) {
+  return useTaskMutation(projectId, (data: AnswerApprovalInput) => api.approvals.answer(projectId, id, data));
 }
 
 const recurringKey = (projectId: string) => [...tasksKey(projectId), 'recurring'];
