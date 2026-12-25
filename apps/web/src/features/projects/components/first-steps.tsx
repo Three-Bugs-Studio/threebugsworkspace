@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Check } from 'lucide-react';
+import { CheckIcon } from '@phosphor-icons/react/ssr';
 import { DashboardDto } from '@threebugs/types';
 import { buttonStyles, cn } from '@threebugs/ui';
 import { NewProjectButton } from './new-project-button';
@@ -42,9 +42,13 @@ export function FirstSteps({ done, projectId }: FirstStepsProps) {
     },
   ];
   const count = steps.filter(({ isDone }) => isDone).length;
+  const next = steps.findIndex(({ isDone }) => !isDone);
 
   return (
-    <section aria-labelledby="first-steps" className="mb-10 rounded-lg border border-line bg-bg-card">
+    <section
+      aria-labelledby="first-steps"
+      className="rise rounded-lg border border-line bg-bg-card xl:col-span-2"
+    >
       <div className="p-4 sm:p-6">
         <div className="flex items-baseline justify-between gap-4">
           <h2 id="first-steps" className="text-lg font-semibold">
@@ -55,7 +59,10 @@ export function FirstSteps({ done, projectId }: FirstStepsProps) {
           </p>
         </div>
         <div aria-hidden className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full rounded-full bg-brand-orange" style={{ width: `${(count / steps.length) * 100}%` }} />
+          <div
+            className="grow h-full rounded-full bg-brand-orange"
+            style={{ width: `${(count / steps.length) * 100}%` }}
+          />
         </div>
       </div>
       <ol className="divide-y divide-line border-t border-line">
@@ -65,10 +72,11 @@ export function FirstSteps({ done, projectId }: FirstStepsProps) {
               aria-hidden
               className={cn(
                 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-field text-xs font-semibold',
-                isDone && 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+                isDone && 'pop border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+                index === next && 'ping-ring border-brand-orange',
               )}
             >
-              {isDone ? <Check className="h-4 w-4" /> : index + 1}
+              {isDone ? <CheckIcon weight="bold" className="h-4 w-4" /> : index + 1}
             </span>
             <div className="min-w-0 flex-1 basis-40">
               <p className={cn('text-sm font-medium', isDone && 'text-text-muted')}>
