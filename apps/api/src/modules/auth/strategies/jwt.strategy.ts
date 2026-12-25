@@ -39,7 +39,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('This account no longer exists');
     }
     if (isFromBefore(user.passwordChangedAt, iat)) {
-      throw new UnauthorizedException('The password was changed. Log in again.');
+      throw new UnauthorizedException('This session has ended. Log in again.');
     }
     const { email, role, organizationId, workspaceId } = user;
     return {
