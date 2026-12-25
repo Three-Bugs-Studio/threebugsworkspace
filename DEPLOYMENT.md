@@ -1,0 +1,153 @@
+# Put it online for free
+
+This guide puts the app online with free plans. It is meant for testing with your team and a few friendly clients. [When to start paying](#when-to-start-paying) says when that is no longer enough.
+
+| Part | Where | Address in this guide |
+| :--- | :--- | :--- |
+| Website | Vercel | `workspace.3bstudio.me` |
+| API | Render | `api.workspace.3bstudio.me` |
+| Database | Neon | |
+| Email | Resend | |
+| Pictures in tickets (optional) | Cloudflare R2 | |
+
+Using another domain? Replace `3bstudio.me` everywhere. The website and the API **must** share one domain, because the login does not work across two. The free `vercel.app` and `onrender.com` addresses do not work together.
+
+Keep passwords and keys only in the settings of each service. Never put them in a file of this repository, a chat or a screenshot.
+
+---
+
+## 1. Database (Neon)
+
+- [ ] Open your project in Neon and note its **region**.
+- [ ] Copy the **direct** connection string (switch "Connection pooling" off). You need it in steps 3 and 7.
+- [ ] Apply the migrations that are still missing, with the command in [step 7](#7-updates). It does nothing if there are none.
+
+## 2. Email (Resend)
+
+- [ ] Create an account on <https://resend.com>. The free plan sends 100 emails a day and 3,000 a month, shared by all domains of the team.
+- [ ] Add the domain `3bstudio.me` for **sending** only, and leave receiving off.
+- [ ] Add the DNS records it shows (TXT and CNAME). Only **add** records. Do not change the ones that are there.
+- [ ] If it shows an **MX** record, stop first: Namecheap only takes one after you switch the mail settings to "Custom MX", and that turns off the email forwarding of the domain.
+- [ ] Create an **API key** for this app, with "Sending access" for `3bstudio.me` only.
+
+## 3. API (Render)
+
+- [ ] Create an account and a new **Web Service** from the GitHub repository.
+- [ ] Fill in:
+
+| Field | Value |
+| :--- | :--- |
+| Branch | `main` |
+| Region | The one closest to your Neon region |
+| Root Directory | Leave empty |
+| Build Command | `pnpm install --frozen-lockfile && pnpm --filter @threebugs/database build && pnpm --filter @threebugs/api build` |
+| Start Command | `node apps/api/dist/main.js` |
+| Instance Type | Free |
+
+- [ ] Add these environment variables:
+
+| Name | Value |
+| :--- | :--- |
+| `NODE_VERSION` | `24` (the version our tests use) |
+| `DATABASE_URL` | The Neon connection string from step 1 |
+| `DIRECT_URL` | The same value |
+| `JWT_SECRET` | A new secret, see below |
+| `FRONTEND_URL` | `https://workspace.3bstudio.me` |
+| `ALLOWED_ORIGINS` | `https://workspace.3bstudio.me` |
+| `API_URL` | `https://api.workspace.3bstudio.me` |
+| `CLIENT_IP_HEADER` | `cf-connecting-ip` |
+| `SMTP_URL` | `smtps://resend:API_KEY@smtp.resend.com:2465` |
+| `MAIL_FROM` | `Three Bugs Workspace <no-reply@3bstudio.me>` |
+
+Do not end the addresses with a `/`. Do not set `PORT` or `NODE_ENV`, because Render does that.
+
+- **`JWT_SECRET`:** print one with this command, and do not reuse the one from your computer:
+
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  ```
+
+- **`SMTP_URL`:** put your Resend API key in place of `API_KEY`. The port must be `2465`, because the free plan of Render blocks 25, 465 and 587.
+
+- **`CLIENT_IP_HEADER`:** visitors reach Render through Cloudflare, which puts their real address in this header. Without it, people can share one login limit. Do not set it on a server without Cloudflare, because there anyone could fake the header.
+
+- [ ] Deploy, and wait for `API Server running` in the logs.
+- [ ] Under **Settings > Custom Domains**, add `api.workspace.3bstudio.me`. Render shows a CNAME value for step 5.
+
+## 4. Website (Vercel)
+
+- [ ] Add a **new project** from the same repository. Leave the project of your studio website alone.
+- [ ] Fill in:
+
+| Field | Value |
+| :--- | :--- |
+| Framework | Next.js |
+| Root Directory | `apps/web` |
+| Build Command | `pnpm build` |
+| Environment variable | `NEXT_PUBLIC_API_URL` = `https://api.workspace.3bstudio.me` |
+
+- [ ] Deploy. If you change `NEXT_PUBLIC_API_URL` later, deploy again, because it is built into the website.
+- [ ] Under **Settings > Domains**, add `workspace.3bstudio.me`. Vercel shows a CNAME value for step 5.
+
+## 5. DNS
+
+- [ ] Where the DNS of `3bstudio.me` is managed, **add** two records:
+
+| Type | Host | Value |
+| :--- | :--- | :--- |
+| CNAME | `workspace` | The value from Vercel |
+| CNAME | `api.workspace` | The value from Render |
+
+- [ ] Wait until Vercel and Render both show the domain as verified. This can take from minutes to a few hours.
+
+## 6. Check it
+
+- [ ] <https://api.workspace.3bstudio.me/api/v1/auth/me> answers with `401`. That is correct: the API runs, and you are not logged in.
+- [ ] Create your account on <https://workspace.3bstudio.me/register>. You become the owner of a new studio.
+- [ ] Reload the page. You are still logged in.
+- [ ] Create a project and a task. Open the board in a second window and move the task: it also moves in the first.
+- [ ] Invite a second email address of yours as a client. The email arrives, and the client sees only the chosen project.
+- [ ] Enter a wrong password six times on your phone, with Wi-Fi off. The phone sees "Too Many Requests", and you can still log in on your computer.
+- [ ] Your studio website still opens on <https://3bstudio.me>.
+
+## 7. Updates
+
+Render and Vercel deploy again after every merge to `main`. They do **not** change the database.
+
+When a pull request adds a folder in `packages/database/prisma/migrations`, apply it just before you merge. Set `DATABASE_URL` and `DIRECT_URL` to the Neon connection string in your terminal, then run:
+
+```bash
+pnpm --filter @threebugs/database deploy:migrate
+```
+
+Preview pages that Vercel builds for pull requests cannot log in, because they are on another domain.
+
+---
+
+## Optional parts
+
+**Login with Google or GitHub.** The buttons are always visible, but fail until this is set up. Create an OAuth app at Google or GitHub, then add these on Render:
+
+| Name | Value |
+| :--- | :--- |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google |
+| `GOOGLE_CALLBACK_URL` | `https://api.workspace.3bstudio.me/api/v1/auth/google/callback` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From GitHub |
+| `GITHUB_CALLBACK_URL` | `https://api.workspace.3bstudio.me/api/v1/auth/github/callback` |
+
+**Pictures in tickets.** Create an R2 bucket at Cloudflare and keep it **private**. Create a key that may only read and write that bucket. Then add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET_NAME` on Render. Tickets work without pictures until then.
+
+**Billing.** Leave the Stripe settings out. Everything is then free for every studio.
+
+## Limits of the free plans
+
+- **The API sleeps** after 15 minutes without visitors, and needs about a minute to wake up. The first page then loads slowly.
+- **Recurring tasks** are not created while the API sleeps. It checks for them when it wakes up.
+- **Anyone who finds the address can sign up.** They get their own empty studio and cannot see yours.
+
+## When to start paying
+
+- **Before real clients depend on it:** the smallest paid plan of Render, so the API no longer sleeps. Render says not to use the free plan for production.
+- **Before you earn money with it:** Vercel Pro, because the free plan is for non-commercial use only.
+
+Plans and prices were checked in December 2026. Look at the page of each service before you decide.
