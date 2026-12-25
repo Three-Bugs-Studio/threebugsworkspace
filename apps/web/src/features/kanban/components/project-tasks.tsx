@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Repeat, Tag } from 'lucide-react';
+import { RepeatIcon, TagIcon } from '@phosphor-icons/react/ssr';
 import { TaskStatus } from '@threebugs/types';
 import { Button, cn, ErrorMessage, Loading, Segmented } from '@threebugs/ui';
 import { useKanbanSocket } from '../hooks/use-kanban-socket';
@@ -85,7 +85,7 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
               size="sm"
               onClick={() => setIsManagingLabels(true)}
             >
-              <Tag aria-hidden className="h-4 w-4" />
+              <TagIcon weight="duotone" aria-hidden className="h-4 w-4" />
               Labels
             </Button>
             <Button
@@ -94,7 +94,7 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
               size="sm"
               onClick={() => setIsRecurringOpen(true)}
             >
-              <Repeat aria-hidden className="h-4 w-4" />
+              <RepeatIcon weight="duotone" aria-hidden className="h-4 w-4" />
               Recurring tasks
             </Button>
           </div>
