@@ -10,7 +10,7 @@ export function ErrorMessage({ error, onRetry }: ErrorMessageProps) {
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300"
     >
       {error.message}
       {onRetry && (
