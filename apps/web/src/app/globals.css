@@ -248,6 +248,26 @@ select {
   background-color: rgb(0 0 0 / 0.5);
 }
 
+/* Wide diagonal bands behind the login page. */
+.stripes {
+  background: linear-gradient(135deg, transparent 22%, var(--grid) 22% 38%, transparent 38% 60%, var(--grid) 60% 82%, transparent 82%),
+    radial-gradient(60rem 40rem at 100% 0, rgba(255, 106, 0, 0.12), transparent), var(--bg-dark);
+}
+
+/* Login and similar pages: a line under each field instead of a box around it. */
+.underlined-fields input {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: none;
+  padding-left: 0;
+}
+
+.underlined-fields input:focus {
+  border-color: var(--focus);
+  box-shadow: 0 1px 0 var(--focus);
+  outline: none;
+}
+
 /* The grid of the homepage fades out, with a warm light at the top. */
 .hero-grid {
   background-color: rgba(255, 106, 0, 0.12);

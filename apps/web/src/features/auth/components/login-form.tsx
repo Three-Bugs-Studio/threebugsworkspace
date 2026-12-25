@@ -19,8 +19,6 @@ export const LoginForm: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <OAuthButtons />
-
       <form onSubmit={handleSubmit} className="space-y-4">
         <ErrorMessage error={login.error} />
         <Field label="Email">
@@ -42,15 +40,17 @@ export const LoginForm: React.FC = () => {
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
-        <Button type="submit" isLoading={login.isPending} className="w-full">
-          Sign in
-        </Button>
-        <p className="text-center text-sm">
+        <p className="text-right text-sm">
           <Link href="/forgot-password" className="inline-block py-2 font-medium text-brand-orange hover:underline">
             Forgot your password?
           </Link>
         </p>
+        <Button type="submit" isLoading={login.isPending} className="w-full">
+          Sign in
+        </Button>
       </form>
+
+      <OAuthButtons />
 
       <p className="text-center text-sm text-text-muted">
         Don&apos;t have an account?{' '}
