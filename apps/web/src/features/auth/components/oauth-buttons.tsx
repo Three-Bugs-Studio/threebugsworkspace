@@ -1,8 +1,8 @@
 import React from 'react';
+import { buttonStyles } from '@threebugs/ui';
 import { apiUrl } from '@/lib/api';
 
-const linkStyles =
-  'flex h-10 items-center justify-center gap-2 rounded-sm border border-line font-mono text-xs font-medium text-text-light hover:border-brand-orange';
+const linkStyles = buttonStyles('secondary');
 
 export const OAuthButtons: React.FC = () => {
   return (
@@ -25,7 +25,7 @@ export const OAuthButtons: React.FC = () => {
         </a>
       </div>
 
-      <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-widest text-zinc-500">
+      <div className="flex items-center gap-3 text-xs text-text-muted">
         <span className="h-px flex-1 bg-line" />
         or with email
         <span className="h-px flex-1 bg-line" />
