@@ -2,13 +2,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TaskDto, TaskStatus } from '@threebugs/types';
-import { Button, cn } from '@threebugs/ui';
+import { Button, cn, EmptyState, Segmented } from '@threebugs/ui';
 import { dayIn } from '@threebugs/utils';
 import { useFormats, useMe } from '@/features/auth';
 import { COLUMNS } from '../columns';
 
 const DAY = 24 * 60 * 60 * 1000;
-const ROW = 40;
+const ROW = 44;
 /** Width of one day in pixels. */
 const SCALES = { Day: 40, Week: 14, Month: 5 };
 
@@ -129,23 +129,10 @@ export function Timeline({ tasks, canEdit, onOpen, onChange }: TimelineProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-text-muted">
-        <div role="group" aria-label="Scale" className="flex gap-1">
-          {(Object.keys(SCALES) as (keyof typeof SCALES)[]).map((name) => (
-            <Button
-              key={name}
-              type="button"
-              size="sm"
-              variant={name === scale ? 'secondary' : 'ghost'}
-              aria-pressed={name === scale}
-              onClick={() => setScale(name)}
-            >
-              {name}
-            </Button>
-          ))}
-        </div>
+        <Segmented label="Scale" options={Object.keys(SCALES) as (keyof typeof SCALES)[]} value={scale} onChange={setScale} />
         {COLUMNS.map(({ id, label, color }) => (
           <span key={id} className="flex items-center gap-1.5">
-            <span className={cn('h-2 w-4 rounded-sm', color)} />
+            <span className={cn('h-2 w-4 rounded-md', color)} />
             {label}
           </span>
         ))}
@@ -156,9 +143,9 @@ export function Timeline({ tasks, canEdit, onOpen, onChange }: TimelineProps) {
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-text-muted">No task has a date yet. Open a task and choose a start or due date.</p>
+        <EmptyState title="No task has a date yet" text="Open a task and choose a start or due date. It then appears here." />
       ) : (
-        <div ref={scroller} className="overflow-x-auto border border-line bg-bg-card">
+        <div ref={scroller} className="overflow-x-auto rounded-lg border border-line bg-bg-card">
           <div className="flex w-max">
             <ul aria-label="Tasks with dates" className="sticky left-0 z-20 w-32 shrink-0 border-r border-line bg-bg-card pt-8 sm:w-56">
               {rows.map(({ task }) => (
@@ -177,7 +164,7 @@ export function Timeline({ tasks, canEdit, onOpen, onChange }: TimelineProps) {
               {ticks.map((day) => (
                 <div
                   key={day}
-                  className="absolute inset-y-0 border-l border-line/50 pl-1 pt-2 font-mono text-[10px] text-text-muted"
+                  className="absolute inset-y-0 border-l border-line/50 pl-1 pt-2 font-mono text-xs text-text-muted"
                   style={{ left: (day - first) * width }}
                 >
                   <span className="whitespace-nowrap">
@@ -215,7 +202,7 @@ export function Timeline({ tasks, canEdit, onOpen, onChange }: TimelineProps) {
                       onPointerCancel={() => setDrag(null)}
                       onClick={() => !wasDragged.current && onOpen(task)}
                       className={cn(
-                        'absolute h-5 rounded-sm',
+                        'absolute h-6 rounded-md',
                         COLUMNS.find(({ id }) => id === task.status)?.color,
                         canEdit && 'cursor-grab touch-none active:cursor-grabbing',
                       )}
