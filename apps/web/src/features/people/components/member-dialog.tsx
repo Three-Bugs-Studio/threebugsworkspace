@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { OrganizationMemberDto, UserRole } from '@threebugs/types';
-import { Button, Dialog, ErrorMessage } from '@threebugs/ui';
+import { Button, confirm, Dialog, ErrorMessage, toast } from '@threebugs/ui';
 import { useMe } from '@/features/auth';
 import { useRemoveMember, useUpdateMember } from '../hooks/use-people';
 import { ProjectPicker } from './project-picker';
@@ -17,14 +17,19 @@ export function MemberDialog({ member, onClose }: { member: OrganizationMemberDt
   const isClient = role === UserRole.CLIENT;
   const isBusy = save.isPending || remove.isPending;
 
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    save.mutate({ role, ...(isClient && { projectIds }) }, { onSuccess: onClose });
+  const close = (message: string) => {
+    onClose();
+    toast(message);
   };
 
-  const handleRemove = () => {
-    if (window.confirm(`Remove ${member.name}? They lose access to every project right away.`)) {
-      remove.mutate(member.id, { onSuccess: onClose });
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    save.mutate({ role, ...(isClient && { projectIds }) }, { onSuccess: () => close('Saved') });
+  };
+
+  const handleRemove = async () => {
+    if (await confirm({ title: `Remove ${member.name}?`, text: 'They lose access to every project right away.', action: 'Remove' })) {
+      remove.mutate(member.id, { onSuccess: () => close(`${member.name} is removed`) });
     }
   };
 
@@ -35,14 +40,14 @@ export function MemberDialog({ member, onClose }: { member: OrganizationMemberDt
         {isClient && <ProjectPicker selected={projectIds} onChange={setProjectIds} />}
         <ErrorMessage error={save.error ?? remove.error} />
         <div className="flex flex-wrap justify-end gap-3">
-          <Button type="button" variant="danger" disabled={isBusy} onClick={handleRemove} className="mr-auto">
+          <Button type="button" variant="danger" isLoading={remove.isPending} disabled={isBusy} onClick={handleRemove} className="mr-auto">
             Remove
           </Button>
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={isBusy}>
-            {save.isPending ? 'Saving…' : 'Save'}
+          <Button type="submit" isLoading={save.isPending} disabled={isBusy}>
+            Save
           </Button>
         </div>
       </form>
