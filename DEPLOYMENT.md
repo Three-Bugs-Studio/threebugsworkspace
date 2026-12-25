@@ -88,6 +88,7 @@ Do not end the addresses with a `/`. Do not set `PORT` or `NODE_ENV`, because Re
 
 - [ ] Deploy. If you change `NEXT_PUBLIC_API_URL` later, deploy again, because it is built into the website.
 - [ ] Under **Settings > Domains**, add `workspace.3bstudio.me`. Vercel shows a CNAME value for step 5.
+- [ ] Read the pages `/privacy` and `/terms` (in `apps/web/src/app/(legal)`). They name Three Bugs Studio, its email address and the services of this guide. Change them if any of that is different for you.
 
 ## 5. DNS
 
