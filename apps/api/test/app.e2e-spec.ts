@@ -645,9 +645,12 @@ describe('API', () => {
 
       const fresh = await register('Dina');
       expect(await dashboard(fresh)).toEqual({
+        today: day(0),
         waiting: [],
         waitingTotal: 0,
         projects: [],
+        taskCounts: { TODO: 0, IN_PROGRESS: 0, IN_REVIEW: 0, DONE: 0 },
+        due: [],
         steps: { project: false, task: false, client: false },
       });
 
@@ -686,9 +689,21 @@ describe('API', () => {
       expect(JSON.stringify(seen)).not.toContain('internal');
       expect(seen.projects[0]).not.toHaveProperty('lastTaskNumber');
 
+      const dueTitles = ({ due }: { due: { title: string }[] }) => due.map(({ title }) => title);
+      expect(dueTitles(await dashboard(owner))).toEqual([
+        'Late and mine', 'Late and of the owner', 'Late, internal, of nobody', 'Due later',
+      ]);
+      expect(dueTitles(seen)).toEqual(['Late and mine', 'Late and of the owner', 'Due later']);
+      const sum = (counts: Record<string, number>) => Object.values(counts).reduce((total, each) => total + each, 0);
+      expect(sum(seen.taskCounts)).toBe(seen.projects[0].progress.total);
+      expect(seen.taskCounts.DONE).toBe(2);
+
       const newer = await call('POST', '/projects', { as: owner, body: { name: `Finished ${run}` } });
       await call('PATCH', `/projects/${newer.body.id}`, { as: owner, body: { status: 'COMPLETED' } });
       expect((await dashboard(owner)).projects.map(({ status }: { status: string }) => status)).toEqual(['ACTIVE', 'COMPLETED']);
+      const hidden = await call('POST', `/projects/${newer.body.id}/tasks`, { as: owner, body: { title: 'In a finished project', dueDate: day(1) } });
+      expect(hidden.status).toBe(201);
+      expect(dueTitles(await dashboard(owner))).not.toContain('In a finished project');
 
       for (const id of ids) expect((await call('DELETE', `${tasks}/${id}`, { as: owner })).status).toBe(200);
     });

@@ -14,6 +14,8 @@ const STATUS_ORDER: string[] = [
   ProjectStatus.ARCHIVED,
 ];
 
+const RUNNING: Prisma.ProjectWhereInput = { status: { notIn: [ProjectStatus.COMPLETED, ProjectStatus.ARCHIVED] } };
+
 @Injectable()
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
@@ -22,7 +24,8 @@ export class DashboardService {
     const { organizationId } = tenant;
     const { timezone } = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
     // A due date is a day, saved as its midnight in UTC.
-    const today = new Date(dayIn(new Date(), timezone ?? undefined));
+    const day = dayIn(new Date(), timezone ?? undefined);
+    const today = new Date(day);
     const isManager = user.role === UserRole.OWNER || user.role === UserRole.ADMIN;
 
     const waitingFor: Prisma.TaskWhereInput = {
@@ -31,7 +34,7 @@ export class DashboardService {
         tenant.clientId
           ? { approval: ApprovalStatus.REQUESTED }
           : {
-              project: { status: { notIn: [ProjectStatus.COMPLETED, ProjectStatus.ARCHIVED] } },
+              project: RUNNING,
               AND: [
                 {
                   OR: [
@@ -48,7 +51,9 @@ export class DashboardService {
       organizationId,
     };
 
-    const [waiting, waitingTotal, projects, steps] = await Promise.all([
+    const running: Prisma.TaskWhereInput = { AND: [visibleTasks(tenant), { project: RUNNING }], organizationId };
+
+    const [waiting, waitingTotal, projects, counts, due, steps] = await Promise.all([
       this.prisma.task.findMany({
         where: waitingFor,
         select: {
@@ -70,10 +75,21 @@ export class DashboardService {
       }),
       this.prisma.task.count({ where: waitingFor }),
       this.getProjects(tenant, today),
+      this.prisma.task.groupBy({ by: ['status'], where: running, _count: true }),
+      this.prisma.task.findMany({
+        where: { ...running, dueDate: { not: null }, status: { not: TaskStatus.DONE } },
+        select: { id: true, title: true, dueDate: true, project: { select: { id: true, name: true } } },
+        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+        // shortcut: the calendar shows the first 500, ask for one month at a time when a studio has more.
+        take: 500,
+      }),
       isManager ? this.getSteps(organizationId) : null,
     ]);
 
+    const countOf = (status: TaskStatus) => counts.find((each) => each.status === status)?._count ?? 0;
+
     return {
+      today: day,
       waiting: waiting.map(({ status, ...task }) => ({
         ...task,
         approval: task.approval as ApprovalStatus | null,
@@ -81,6 +97,13 @@ export class DashboardService {
       })),
       waitingTotal,
       projects,
+      taskCounts: {
+        [TaskStatus.TODO]: countOf(TaskStatus.TODO),
+        [TaskStatus.IN_PROGRESS]: countOf(TaskStatus.IN_PROGRESS),
+        [TaskStatus.IN_REVIEW]: countOf(TaskStatus.IN_REVIEW),
+        [TaskStatus.DONE]: countOf(TaskStatus.DONE),
+      },
+      due: due.flatMap(({ dueDate, ...task }) => (dueDate ? [{ ...task, dueDate }] : [])),
       steps,
     };
   }

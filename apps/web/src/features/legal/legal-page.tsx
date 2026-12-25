@@ -1,8 +1,7 @@
 import React from 'react';
 import { LandingFooter } from '@/features/landing/components/landing-footer';
 import { LandingNav } from '@/features/landing/components/landing-nav';
-
-export const CONTACT_EMAIL = 'threebugstudio@gmail.com';
+import { CONTACT_EMAIL } from '@/features/landing/links';
 
 interface LegalPageProps {
   title: string;

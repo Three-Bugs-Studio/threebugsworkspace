@@ -429,11 +429,17 @@ export interface ProjectProgressDto {
 }
 
 export interface DashboardDto {
+  /** The day it is for the studio, like 2026-01-31. */
+  today: string;
   /** Clients: tasks to approve. The team: changes a client wants, and late tasks. At most 50. */
   waiting: DashboardTaskDto[];
   waitingTotal: number;
   /** Three of them, the active ones first. */
   projects: (Pick<ProjectDto, 'id' | 'name' | 'description' | 'status'> & { progress: ProjectProgressDto })[];
+  /** Tasks of the projects that still run, by status. */
+  taskCounts: Record<TaskStatus, number>;
+  /** Open tasks with a due date in those projects, the oldest first. At most 500. */
+  due: (Pick<DashboardTaskDto, 'id' | 'title' | 'project'> & { dueDate: Date })[];
   /** What the studio has done already. Only for owners and admins. */
   steps: { project: boolean; task: boolean; client: boolean } | null;
 }

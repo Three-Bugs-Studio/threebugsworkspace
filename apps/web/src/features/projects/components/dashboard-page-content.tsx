@@ -1,25 +1,29 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { ArrowRightIcon } from '@phosphor-icons/react/ssr';
 import { ErrorMessage } from '@threebugs/ui';
-import { useMe } from '@/features/auth';
+import { useCanEdit, useMe } from '@/features/auth';
 import { PageHeader } from '@/features/shell';
 import { useDashboard } from '../hooks/use-dashboard';
 import { DashboardSkeleton } from './dashboard-skeleton';
+import { DueCalendar } from './due-calendar';
+import { FinishedChart } from './finished-chart';
 import { FirstSteps } from './first-steps';
 import { NewProjectButton } from './new-project-button';
 import { NoProjects } from './no-projects';
-import { ProjectCard } from './project-card';
+import { ProjectProgress } from './project-progress';
+import { StatusRing } from './status-ring';
 import { WaitingList } from './waiting-list';
 
 export function DashboardPageContent() {
   const { data: me } = useMe();
+  const isTeam = useCanEdit();
   const { data, error, isPending, refetch } = useDashboard();
   const steps = data?.steps && !Object.values(data.steps).every(Boolean) ? data.steps : null;
   // The first step has the same button.
   const isNew = steps?.project === false;
+  const waiting = data && <WaitingList tasks={data.waiting} total={data.waitingTotal} />;
+  const projects = data && <ProjectProgress projects={data.projects} />;
 
   return (
     <div className="relative isolate">
@@ -38,45 +42,40 @@ export function DashboardPageContent() {
           </React.Fragment>
         ))}
       >
+        {isTeam && data && data.waitingTotal > 0 && (
+          <a
+            href="#waiting"
+            className="flex h-10 items-center gap-2 rounded-full border border-line bg-bg-card px-4 text-sm font-medium hover:border-brand-orange xl:hidden"
+          >
+            <span aria-hidden className="h-2 w-2 rounded-full bg-brand-orange" />
+            {data.waitingTotal} waiting for you
+          </a>
+        )}
         {!isNew && <NewProjectButton />}
       </PageHeader>
       {isPending && <DashboardSkeleton />}
       {!data && <ErrorMessage error={error} onRetry={() => refetch()} />}
       {data && (
-        <div className="grid gap-10 xl:grid-cols-[3fr_2fr] xl:items-start xl:gap-8">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {steps && <FirstSteps done={steps} projectId={data.projects[0]?.id} />}
           {data.projects.length > 0 && (
-            <WaitingList tasks={data.waiting} total={data.waitingTotal} />
-          )}
-          {data.projects.length > 0 && (
-            <section aria-labelledby="projects" className="min-w-0">
-              <div className="mb-4 flex h-7 items-center justify-between gap-4">
-                <h2 id="projects" className="text-lg font-semibold">
-                  Projects
-                </h2>
-                <Link
-                  href="/projects"
-                  className="group flex items-center gap-1.5 rounded-md py-2.5 text-sm font-medium text-brand-orange hover:underline"
-                >
-                  All projects
-                  <ArrowRightIcon weight="bold"
-                    aria-hidden
-                    className="h-4 w-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
-                  />
-                </Link>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 xl:gap-4">
-                {data.projects.map((project, index) => (
-                  <div
-                    key={project.id}
-                    className="rise grid"
-                    style={{ '--i': index + 2 } as React.CSSProperties}
-                  >
-                    <ProjectCard project={project} />
-                  </div>
-                ))}
-              </div>
-            </section>
+            <>
+              {isTeam ? (
+                <FinishedChart today={data.today} />
+              ) : (
+                <div className="space-y-4 md:col-span-2 xl:row-span-2">
+                  {waiting}
+                  {projects}
+                </div>
+              )}
+              <DueCalendar today={data.today} due={data.due} />
+              {isTeam && waiting}
+              <StatusRing
+                counts={data.taskCounts}
+                late={data.due.filter(({ dueDate }) => new Date(dueDate) < new Date(data.today)).length}
+              />
+              {isTeam && projects}
+            </>
           )}
           {data.projects.length === 0 && !isNew && <NoProjects />}
         </div>
