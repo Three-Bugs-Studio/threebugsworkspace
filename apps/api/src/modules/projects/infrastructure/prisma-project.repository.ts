@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../core/prisma/prisma.service';
 import { visibleProjects } from '../../../core/prisma/visible-projects';
-import { ProjectEntity } from '../domain/project.entity';
+import { OPEN_STATUSES, ProjectEntity } from '../domain/project.entity';
 import { IProjectRepository } from './project.repository.interface';
 import { ProjectStatus, TenantContext } from '@threebugs/types';
 
@@ -54,6 +54,10 @@ export class PrismaProjectRepository implements IProjectRepository {
       projects: rawList.map((raw: any) => this.mapToDomain(raw)),
       total,
     };
+  }
+
+  async countOpen(organizationId: string): Promise<number> {
+    return this.prisma.project.count({ where: { organizationId, status: { in: OPEN_STATUSES } } });
   }
 
   async save(project: ProjectEntity): Promise<ProjectEntity> {
