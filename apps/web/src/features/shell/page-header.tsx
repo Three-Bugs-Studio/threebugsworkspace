@@ -1,13 +1,13 @@
 import React from 'react';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeftIcon } from '@phosphor-icons/react/ssr';
 
 interface PageHeaderProps {
   label: string;
   /** The list this page belongs to. The label then leads back to it. */
   backTo?: Route;
-  title: string;
+  title: React.ReactNode;
   description?: string | null;
   children?: React.ReactNode;
 }
@@ -18,7 +18,7 @@ export function PageHeader({ label, backTo, title, description, children }: Page
       <div className="min-w-0">
         {backTo ? (
           <Link href={backTo} className="-ml-1 inline-flex items-center gap-1.5 rounded-md px-1 py-2 text-sm text-text-muted hover:text-text-light">
-            <ArrowLeft aria-hidden className="h-4 w-4" />
+            <ArrowLeftIcon weight="bold" aria-hidden className="h-4 w-4" />
             {label}
           </Link>
         ) : (
