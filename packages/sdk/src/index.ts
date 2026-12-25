@@ -103,8 +103,10 @@ export class ThreeBugsClient {
 
     if (response.status === 401 && path !== '/auth/login') {
       // A refresh token works once, so requests that fail together share one refresh.
-      // shortcut: two tabs refreshing in the same instant can log one out, use navigator.locks if that happens.
-      this.refreshing ??= this.send('/auth/refresh', 'POST', {}).finally(() => {
+      // The tabs of one browser share the token, so they wait for each other. Old browsers have no locks.
+      const refresh = () => this.send('/auth/refresh', 'POST', {});
+      const locks = globalThis.navigator?.locks as LockManager | undefined;
+      this.refreshing ??= (locks ? locks.request('threebugs-refresh', refresh) : refresh()).finally(() => {
         this.refreshing = undefined;
       });
       await this.refreshing;
@@ -128,6 +130,8 @@ export class ThreeBugsClient {
     login: (data: { email: string; password: string }) =>
       this.request<{ user: AuthUserResponse }>('/auth/login', 'POST', data),
     logout: () => this.request<{ message: string }>('/auth/logout', 'POST'),
+    /** Ends every session of the account, this one included. */
+    logoutEverywhere: () => this.request<void>('/auth/logout-everywhere', 'POST'),
     me: () => this.request<ProfileDto>('/auth/me'),
     updateMe: (data: UpdateProfileInput) => this.request<ProfileDto>('/auth/me', 'PATCH', data),
     /** Sends a link to the new address. The address changes when it is opened. */
