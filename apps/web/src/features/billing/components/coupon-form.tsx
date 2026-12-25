@@ -75,8 +75,8 @@ export function CouponForm({ isSubscribed }: { isSubscribed: boolean }) {
             </Button>
           )
         ) : (
-          <Button type="button" disabled={isBusy} onClick={() => checkout.mutate(coupon)}>
-            {checkout.isPending ? 'Opening…' : 'Subscribe'}
+          <Button type="button" isLoading={checkout.isPending} disabled={isBusy} onClick={() => checkout.mutate(coupon)}>
+            Subscribe
           </Button>
         )}
       </div>
