@@ -82,7 +82,7 @@ export function CommentForm({ projectId, taskId, comment, people, onDone }: Comm
             Cancel
           </Button>
         )}
-        <Button type="submit" size="sm" disabled={save.isPending || !body.trim()}>
+        <Button type="submit" size="sm" isLoading={save.isPending} disabled={!body.trim()}>
           {comment ? 'Save comment' : 'Comment'}
         </Button>
       </div>
