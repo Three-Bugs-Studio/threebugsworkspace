@@ -68,7 +68,7 @@ export function NewIdeaDialog({ onClose }: { onClose: () => void }) {
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={create.isPending}>
+          <Button type="submit" isLoading={create.isPending}>
             Add idea
           </Button>
         </div>
