@@ -15,11 +15,11 @@ The system is designed as a **Modular Monolith** using **Domain-Driven Design (D
 3. **Clean Architecture Layering**:
    - **Domain Layer**: Pure business rules and entities with zero framework dependencies.
    - **Application Layer**: Use cases, command/query handlers, and application services.
-   - **Infrastructure Layer**: Prisma DB repositories, Redis cache drivers, S3/R2 storage adapters, BullMQ queue providers.
+   - **Infrastructure Layer**: Prisma DB repositories and S3/R2 storage adapters.
    - **Presentation Layer**: Versioned REST Controllers (`/api/v1/`) and WebSocket gateways.
-4. **Event-Driven Communications**: Cross-domain side effects are driven by asynchronous domain events via `EventEmitter2` (in-process synchronous events) and `BullMQ` (asynchronous distributed queues).
+4. **Event-Driven Communications**: Cross-domain side effects are driven by domain events via `EventEmitter2`, inside the API process. There is no external queue.
 5. **Feature-First Frontend (FSD Inspired)**: Next.js 15 App Router pages are thin 3-line imports. Logic, components, hooks, and state live exclusively inside modular `features/` directories.
-6. **Strict Code & Line Limits**: Enforced by [`engineeringrule.md`](file:///d:/3bspace/engineeringrule.md) (Components ≤ 200 lines, Services ≤ 250 lines, Hooks ≤ 150 lines, Utils ≤ 150 lines).
+6. **Strict Code & Line Limits**: Enforced by [`engineeringrule.md`](engineeringrule.md) (Components ≤ 200 lines, Services ≤ 250 lines, Hooks ≤ 150 lines, Utils ≤ 150 lines).
 
 ---
 
@@ -99,14 +99,14 @@ The system is designed as a **Modular Monolith** using **Domain-Driven Design (D
 When scaling demands independent deployment or separate team ownership, the architecture enables breaking out domains without rewrite:
 
 ### Phase 1: Modular Monolith (Current State)
-- Single repository, single database (logical schema isolation per module), in-process event bus + BullMQ.
+- Single repository, single database (logical schema isolation per module), in-process event bus.
 
 ### Phase 2: Database Schema Segregation
 - Separate Prisma schemas per module into distinct PostgreSQL databases/schemas (`db_projects`, `db_users`, `db_billing`).
 
 ### Phase 3: Service Extraction
 - Move `apps/api/src/modules/projects` into `services/projects-service`.
-- Replace local `EventEmitter2` calls with Redis / NATS / RabbitMQ messaging.
+- Replace local `EventEmitter2` calls with a message broker such as NATS or RabbitMQ.
 - Use `packages/sdk` to seamlessly redirect HTTP API requests to the new service endpoint.
 
 ---
