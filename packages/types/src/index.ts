@@ -410,6 +410,34 @@ export interface AnalyticsFilter {
   to: string;
 }
 
+export interface DashboardTaskDto {
+  id: string;
+  title: string;
+  approval: ApprovalStatus | null;
+  dueDate: Date | null;
+  isLate: boolean;
+  assignee: PersonDto | null;
+  project: { id: string; name: string };
+}
+
+export interface ProjectProgressDto {
+  total: number;
+  done: number;
+  late: number;
+  /** The next day from today on when an open task is due. */
+  nextDueDate: Date | null;
+}
+
+export interface DashboardDto {
+  /** Clients: tasks to approve. The team: changes a client wants, and late tasks. At most 50. */
+  waiting: DashboardTaskDto[];
+  waitingTotal: number;
+  /** Three of them, the active ones first. */
+  projects: (Pick<ProjectDto, 'id' | 'name' | 'description' | 'status'> & { progress: ProjectProgressDto })[];
+  /** What the studio has done already. Only for owners and admins. */
+  steps: { project: boolean; task: boolean; client: boolean } | null;
+}
+
 export interface AnalyticsDto {
   days: {
     date: string;
