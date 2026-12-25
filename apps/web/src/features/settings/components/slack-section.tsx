@@ -54,11 +54,11 @@ export function SlackSection() {
         </p>
         <ErrorMessage error={save.error ?? remove.error} />
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={isBusy}>
-            {save.isPending ? 'Sending…' : connection ? 'Change' : 'Connect'}
+          <Button type="submit" isLoading={save.isPending} disabled={isBusy}>
+            {connection ? 'Change' : 'Connect'}
           </Button>
           {connection && (
-            <Button type="button" variant="danger" disabled={isBusy} onClick={() => remove.mutate(undefined)}>
+            <Button type="button" variant="danger" isLoading={remove.isPending} disabled={isBusy} onClick={() => remove.mutate(undefined)}>
               Disconnect
             </Button>
           )}
