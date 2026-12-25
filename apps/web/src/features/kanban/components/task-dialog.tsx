@@ -83,7 +83,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
   };
 
   return (
-    <Dialog title={readOnly ? 'Task' : task ? 'Edit task' : 'New task'} onClose={onClose} isWide={Boolean(task)}>
+    <Dialog title={task ? `TASK-${task.number}` : 'New task'} onClose={onClose} isWide={Boolean(task)}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={readOnly} className="space-y-4">
           <Field label="Title">

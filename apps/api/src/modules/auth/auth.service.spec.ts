@@ -20,6 +20,7 @@ describe('AuthService', () => {
       organization: {
         create: jest.fn(),
       },
+      ssoConnection: { findUnique: jest.fn() },
       refreshToken: {
         create: jest.fn(),
         findFirst: jest.fn(),

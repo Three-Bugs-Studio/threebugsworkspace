@@ -6,6 +6,8 @@ import { MailService } from '../../core/mail/mail.service';
 import { AccountService } from './account.service';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { SsoController } from './sso.controller';
+import { SsoService } from './sso.service';
 import { JwtStrategy, GoogleStrategy, GithubStrategy } from './strategies';
 import { JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './guards';
 import { env } from '../../core/env';
@@ -18,10 +20,11 @@ import { env } from '../../core/env';
       signOptions: { expiresIn: '15m' },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [SsoController, AuthController],
   providers: [
     AuthService,
     AccountService,
+    SsoService,
     MailService,
     EventBusService,
     JwtStrategy,

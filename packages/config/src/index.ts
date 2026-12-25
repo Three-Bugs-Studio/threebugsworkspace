@@ -16,6 +16,8 @@ export const envSchema = z.object({
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
   GITHUB_CALLBACK_URL: z.string().default('http://localhost:4000/api/v1/auth/github/callback'),
+  // Where other services reach this API: webhooks and the company login.
+  API_URL: z.string().default('http://localhost:4000'),
   FRONTEND_URL: z.string().default('http://localhost:3000'),
   ALLOWED_ORIGINS: z.string().default('http://localhost:3000'),
   SMTP_URL: z.string().default('smtp://localhost:1025'),
@@ -34,6 +36,15 @@ export const envSchema = z.object({
   R2_ENDPOINT: z.string().optional(),
   R2_REGION: z.string().default('auto'),
   MAX_FILE_SIZE_BYTES: z.string().transform(Number).default('52428800'), // 50MB
+  // Billing. All three or none: without them billing is off and nobody is suspended.
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // The price of one seat.
+  STRIPE_PRICE_ID: z.string().optional(),
+  // Other addresses only for tests and GitHub Enterprise.
+  STRIPE_API_URL: z.string().default('https://api.stripe.com'),
+  SLACK_WEBHOOK_ORIGIN: z.string().default('https://hooks.slack.com'),
+  GITHUB_API_URL: z.string().default('https://api.github.com'),
   // Malware Scanning
   VIRUSTOTAL_API_KEY: z.string().optional(),
   ENABLE_MALWARE_SCANNING: z.string().transform((val) => val === 'true').default('true'),
@@ -42,7 +53,11 @@ export const envSchema = z.object({
   S3_REGION: z.string().default('auto'),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
-});
+}).refine(
+  ({ STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ID }) =>
+    [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ID].filter(Boolean).length % 3 === 0,
+  'Set all of STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID, or none',
+);
 
 export type EnvConfig = z.infer<typeof envSchema>;
 

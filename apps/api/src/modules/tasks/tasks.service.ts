@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@threebugs/database';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { visibleTasks } from '../../core/prisma/visible-projects';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TaskDependencyService } from './task-dependency.service';
@@ -8,7 +9,16 @@ import { TasksGateway } from './tasks.gateway';
 import { CreateTaskDto, UpdateTaskDto, MoveTaskDto } from './dto';
 import { LABEL_FIELDS } from './labels.service';
 import { recordTaskChanges } from './task-activity';
-import { NotificationType, TaskStatus, TaskPriority, TaskDto, TenantContext, UserRole } from '@threebugs/types';
+import {
+  NotificationType,
+  TaskStatus,
+  TaskPriority,
+  TaskDto,
+  TenantContext,
+  UserRole,
+} from '@threebugs/types';
+
+export const TASK_CREATED = 'task.created';
 
 /** A client must not learn about an internal task through the tasks that depend on it. */
 const taskInclude = (clientId?: string) => ({
@@ -25,7 +35,8 @@ const taskInclude = (clientId?: string) => ({
 const statusTimes = (status: TaskStatus, startedAt?: Date | null) => ({
   completedAt: status === TaskStatus.DONE ? new Date() : null,
   startedAt:
-    startedAt ?? (status === TaskStatus.IN_PROGRESS || status === TaskStatus.IN_REVIEW ? new Date() : null),
+    startedAt ??
+    (status === TaskStatus.IN_PROGRESS || status === TaskStatus.IN_REVIEW ? new Date() : null),
 });
 
 function assertDateOrder(start?: Date | null, due?: Date | null) {
@@ -41,6 +52,7 @@ export class TasksService {
     private readonly dependencyService: TaskDependencyService,
     private readonly tasksGateway: TasksGateway,
     private readonly notifications: NotificationsService,
+    private readonly eventBus: EventBusService,
   ) {}
 
   /**
@@ -60,7 +72,9 @@ export class TasksService {
    * Creates a new task in a project with position ordering and dependencies
    */
   async createTask(orgId: string, projectId: string, creatorId: string, dto: CreateTaskDto) {
-    const project = await this.prisma.project.findFirst({ where: { id: projectId, organizationId: orgId } });
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, organizationId: orgId },
+    });
     if (!project) {
       throw new NotFoundException('Project not found');
     }
@@ -85,25 +99,33 @@ export class TasksService {
 
     const position = highestTask ? highestTask.position + 1024 : 1024;
 
-    const task = await this.prisma.task.create({
-      data: {
-        title: dto.title,
-        description: dto.description || null,
-        status,
-        priority,
-        position,
-        organizationId: orgId,
-        workspaceId: project.workspaceId,
-        projectId,
-        assigneeId: dto.assigneeId || null,
-        creatorId,
-        isInternal: dto.isInternal,
-        labels: { connect: dto.labelIds?.map((id) => ({ id })) },
-        activities: { create: { actorId: creatorId, field: 'created' } },
-        startDate,
-        dueDate,
-        ...statusTimes(status),
-      },
+    const task = await this.prisma.$transaction(async (tx) => {
+      // Locks the project for a moment, so two new tasks never get the same number.
+      const { lastTaskNumber: number } = await tx.project.update({
+        where: { id: projectId },
+        data: { lastTaskNumber: { increment: 1 } },
+      });
+      return tx.task.create({
+        data: {
+          number,
+          title: dto.title,
+          description: dto.description || null,
+          status,
+          priority,
+          position,
+          organizationId: orgId,
+          workspaceId: project.workspaceId,
+          projectId,
+          assigneeId: dto.assigneeId || null,
+          creatorId,
+          isInternal: dto.isInternal,
+          labels: { connect: dto.labelIds?.map((id) => ({ id })) },
+          activities: { create: { actorId: creatorId, field: 'created' } },
+          startDate,
+          dueDate,
+          ...statusTimes(status),
+        },
+      });
     });
 
     for (const depId of dependsOnTaskIds) {
@@ -116,6 +138,7 @@ export class TasksService {
     const fullTask = await this.getTaskById(task.id, orgId);
     this.tasksGateway.emitTasksChanged(projectId);
     await this.notifyAssignee(fullTask, creatorId);
+    this.eventBus.emit(TASK_CREATED, { task: fullTask, creatorId });
     return fullTask;
   }
 
@@ -123,7 +146,10 @@ export class TasksService {
    * Moves task to a new status/position on Kanban board with dependency check
    */
   async moveTask(taskId: string, orgId: string, userId: string, dto: MoveTaskDto) {
-    return this.changeTask(taskId, orgId, userId, { status: dto.targetStatus, position: dto.targetPosition });
+    return this.changeTask(taskId, orgId, userId, {
+      status: dto.targetStatus,
+      position: dto.targetPosition,
+    });
   }
 
   /**
@@ -170,7 +196,12 @@ export class TasksService {
   /**
    * Updates task details
    */
-  async updateTask(taskId: string, orgId: string, userId: string, { labelIds, startDate, dueDate, ...fields }: UpdateTaskDto) {
+  async updateTask(
+    taskId: string,
+    orgId: string,
+    userId: string | null,
+    { labelIds, startDate, dueDate, ...fields }: UpdateTaskDto,
+  ) {
     await this.assertAssignable(fields.assigneeId, orgId);
     await this.assertOwnLabels(labelIds, orgId);
     return this.changeTask(taskId, orgId, userId, {
@@ -184,7 +215,8 @@ export class TasksService {
   private async changeTask(
     taskId: string,
     orgId: string,
-    userId: string,
+    /** Empty when the system makes the change. */
+    userId: string | null,
     data: Prisma.TaskUncheckedUpdateInput,
   ): Promise<TaskDto> {
     const existing = await this.getTaskById(taskId, orgId);
@@ -192,7 +224,10 @@ export class TasksService {
       await this.dependencyService.assertDependenciesCompleted(taskId, TaskStatus.DONE);
     }
 
-    const { startDate = existing.startDate, dueDate = existing.dueDate } = data as Pick<TaskDto, 'startDate' | 'dueDate'>;
+    const { startDate = existing.startDate, dueDate = existing.dueDate } = data as Pick<
+      TaskDto,
+      'startDate' | 'dueDate'
+    >;
     assertDateOrder(startDate, dueDate);
     if (data.status && data.status !== existing.status) {
       Object.assign(data, statusTimes(data.status as TaskStatus, existing.startedAt));
@@ -205,7 +240,7 @@ export class TasksService {
     });
 
     this.tasksGateway.emitTasksChanged(task.projectId);
-    if (task.assigneeId !== existing.assigneeId) {
+    if (userId && task.assigneeId !== existing.assigneeId) {
       await this.notifyAssignee(task, userId);
     }
     return task;
@@ -246,7 +281,9 @@ export class TasksService {
 
   private async assertOwnLabels(labelIds: string[] | undefined, organizationId: string) {
     if (!labelIds?.length) return;
-    const found = await this.prisma.label.count({ where: { id: { in: labelIds }, organizationId } });
+    const found = await this.prisma.label.count({
+      where: { id: { in: labelIds }, organizationId },
+    });
     if (found !== labelIds.length) {
       throw new NotFoundException('Label not found');
     }
@@ -254,7 +291,10 @@ export class TasksService {
 
   private async notifyAssignee({ id, assigneeId }: TaskDto, actorId: string) {
     if (assigneeId) {
-      await this.notifications.notify(NotificationType.ASSIGNED, [assigneeId], { taskId: id, actorId });
+      await this.notifications.notify(NotificationType.ASSIGNED, [assigneeId], {
+        taskId: id,
+        actorId,
+      });
     }
   }
 

@@ -42,6 +42,19 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('The password was changed. Log in again.');
     }
     const { email, role, organizationId, workspaceId } = user;
-    return { sub, email, role: role as UserRole, organizationId, workspaceId };
+    return {
+      sub,
+      email,
+      role: role as UserRole,
+      organizationId,
+      workspaceId,
+      isSuspended: await this.isSuspended(organizationId),
+    };
+  }
+
+  private async isSuspended(id: string | null): Promise<boolean> {
+    if (!id || !env.STRIPE_SECRET_KEY) return false;
+    const organization = await this.prisma.organization.findUnique({ where: { id }, select: { isSuspended: true } });
+    return Boolean(organization?.isSuspended);
   }
 }

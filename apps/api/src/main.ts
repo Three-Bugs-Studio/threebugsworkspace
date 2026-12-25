@@ -9,7 +9,13 @@ import { docsAuth } from './core/docs-auth';
 import { allowedOrigins, env } from './core/env';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // Webhooks are signed over the exact bytes.
+    rawBody: true,
+  });
+  // A push to GitHub with many commits is bigger than the default of 100 KB.
+  app.useBodyParser('json', { limit: '2mb' });
+  app.useBodyParser('urlencoded', { limit: '2mb', extended: true });
 
   // Only a proxy on a private address (Nginx) may say who the client is.
   app.set('trust proxy', 'loopback, linklocal, uniquelocal');

@@ -125,6 +125,8 @@ export interface ProfileDto extends AuthUserResponse {
   mutedNotifications: NotificationType[];
   emailNotifications: NotificationType[];
   organization: OrganizationSettingsDto | null;
+  /** After a failed payment only the billing page works. */
+  isSuspended: boolean;
 }
 
 export type UpdateProfileInput = Partial<
@@ -249,7 +251,9 @@ export interface LabelDto {
 
 export interface TaskCommentDto {
   id: string;
-  author: PersonDto;
+  /** Empty when it was written on GitHub. */
+  author?: PersonDto | null;
+  githubAuthor?: string | null;
   /** Markdown. Empty when the comment was deleted. */
   body: string;
   editedAt?: string | null;
@@ -264,6 +268,8 @@ export interface TaskActivityDto {
   field: string;
   from?: string | null;
   to?: string | null;
+  /** Of a commit, pull request or deployment. */
+  url?: string | null;
   createdAt: string;
 }
 
@@ -476,6 +482,8 @@ export interface TaskDependencyDto {
 }
 
 export interface TaskDto extends BaseEntity {
+  /** Counts up in each project. Commits mention it as TASK-12. */
+  number: number;
   title: string;
   description?: string | null;
   status: TaskStatus;
@@ -551,4 +559,78 @@ export interface KanbanBoardSocketEvents {
   /** The user has a new notification. */
   notification: void;
   'presence:users': UserPresence[];
+}
+
+export interface BillingDto {
+  isEnabled: boolean;
+  /** As Stripe calls it, such as active or past_due. Empty: never subscribed. */
+  status: string | null;
+  isSuspended: boolean;
+  /** Everyone on the team. Clients are free. */
+  seats: number;
+  /** Newest first. */
+  reports: { day: string; seats: number }[];
+}
+
+/** Amounts are in the smallest unit of the currency, such as cents. */
+export interface BillingPreviewDto {
+  currency: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+}
+
+export interface InvoiceDto {
+  id: string;
+  number: string | null;
+  createdAt: string;
+  currency: string;
+  total: number;
+  status: string | null;
+  pdfUrl: string | null;
+}
+
+export interface SlackConnectionDto {
+  isActive: boolean;
+  lastError: string | null;
+}
+
+export interface SsoInput {
+  entryPoint: string;
+  issuer: string;
+  certificate: string;
+  groupAttribute: string;
+  adminGroup: string;
+  memberGroup: string;
+  sessionHours: number;
+  isRequired: boolean;
+}
+
+export interface SsoDto {
+  /** Empty until it is set up. */
+  connection: SsoInput | null;
+  /** What the identity provider needs to know. */
+  loginUrl: string;
+  callbackUrl: string;
+}
+
+export const CONNECTION_PROVIDERS = ['GITHUB', 'VERCEL', 'NETLIFY'] as const;
+export type ConnectionProvider = (typeof CONNECTION_PROVIDERS)[number];
+
+export interface ConnectionInput {
+  /** Empty: keeps the old one, or makes a new one. */
+  secret?: string;
+  repository?: string;
+  /** Empty: keeps the old one. */
+  token?: string;
+}
+
+export interface ConnectionDto {
+  provider: ConnectionProvider;
+  hookUrl: string;
+  repository: string | null;
+  hasToken: boolean;
+  /** Only right after it was made. */
+  secret?: string;
 }

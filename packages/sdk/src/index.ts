@@ -1,4 +1,13 @@
 import type {
+  BillingDto,
+  BillingPreviewDto,
+  ConnectionDto,
+  ConnectionInput,
+  ConnectionProvider,
+  InvoiceDto,
+  SlackConnectionDto,
+  SsoDto,
+  SsoInput,
   AnalyticsDto,
   AnalyticsFilter,
   ChatMessageDto,
@@ -265,5 +274,36 @@ export class ThreeBugsClient {
       this.request<AuditLogPageDto>(`/audit-logs?${toQuery({ ...filter, cursor })}`),
     /** Address of the CSV file, for the browser to download. */
     exportUrl: (filter: AuditLogFilter) => `${this.baseUrl}/api/v1/audit-logs/export?${toQuery(filter)}`,
+  };
+
+  public billing = {
+    get: () => this.request<BillingDto>('/billing'),
+    preview: (coupon?: string) => this.request<BillingPreviewDto>('/billing/preview', 'POST', { coupon }),
+    /** Both answer with the page of Stripe to open. */
+    checkout: (coupon?: string) => this.request<{ url: string }>('/billing/checkout', 'POST', { coupon }),
+    portal: () => this.request<{ url: string }>('/billing/portal', 'POST'),
+    addCoupon: (coupon: string) => this.request<void>('/billing/coupon', 'POST', { coupon }),
+    invoices: () => this.request<InvoiceDto[]>('/billing/invoices'),
+  };
+
+  public slack = {
+    get: () => this.request<{ connection: SlackConnectionDto | null }>('/integrations/slack'),
+    /** Without an address it tries the saved one again. */
+    save: (secretUrl?: string) => this.request<void>('/integrations/slack', 'PUT', { secretUrl }),
+    delete: () => this.request<void>('/integrations/slack', 'DELETE'),
+  };
+
+  public sso = {
+    get: () => this.request<SsoDto>('/auth/sso'),
+    save: (data: SsoInput) => this.request<void>('/auth/sso', 'PUT', data),
+    delete: () => this.request<void>('/auth/sso', 'DELETE'),
+  };
+
+  public connections = {
+    list: (projectId: string) => this.request<ConnectionDto[]>(`/projects/${projectId}/connections`),
+    save: (projectId: string, provider: ConnectionProvider, data: ConnectionInput) =>
+      this.request<ConnectionDto>(`/projects/${projectId}/connections/${provider}`, 'PUT', data),
+    delete: (projectId: string, provider: ConnectionProvider) =>
+      this.request<void>(`/projects/${projectId}/connections/${provider}`, 'DELETE'),
   };
 }

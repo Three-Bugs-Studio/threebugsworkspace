@@ -32,7 +32,7 @@ export async function recordTaskChanges(
   tx: Prisma.TransactionClient,
   before: TaskSnapshot & { id: string },
   after: TaskSnapshot,
-  actorId: string,
+  actorId: string | null,
 ) {
   const changes = taskChanges(before, after);
   if (changes.length > 0) {
