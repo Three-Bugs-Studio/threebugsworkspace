@@ -47,7 +47,7 @@ export function FirstSteps({ done, projectId }: FirstStepsProps) {
   return (
     <section
       aria-labelledby="first-steps"
-      className="rise rounded-lg border border-line bg-bg-card xl:col-span-2"
+      className="panel rise rounded-2xl border border-line md:col-span-2 xl:col-span-3"
     >
       <div className="p-4 sm:p-6">
         <div className="flex items-baseline justify-between gap-4">
