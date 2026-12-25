@@ -177,6 +177,12 @@ describe('API', () => {
     services.server.close();
   });
 
+  it('tells a monitor that it runs, without a login', async () => {
+    const health = await call('GET', '/health');
+    expect([health.status, health.body]).toEqual([200, { status: 'ok' }]);
+    expect((await call('HEAD', '/health')).status).toBe(200);
+  });
+
   it('refuses to start with the public example secret', async () => {
     const child = startApi({ PORT: '0', JWT_SECRET: 'super-secret-key-change-in-production' });
     let output = '';
