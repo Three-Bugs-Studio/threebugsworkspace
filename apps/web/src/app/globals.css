@@ -152,8 +152,172 @@ select {
   text-overflow: ellipsis;
 }
 
+/* A soft light over the grid, behind the greeting. */
+.dashboard-glow {
+  background-color: rgba(255, 106, 0, 0.1);
+  mask: radial-gradient(60% 100% at 20% 0, #000, transparent);
+}
+
+/* Motion. Everything below rests in its final state, so it is complete without the animations. */
+@property --beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --count {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* A percentage that counts up. Hide it from screen readers and say the number in words. */
+.count-up::after {
+  counter-reset: count var(--count);
+  content: counter(count) "%";
+}
+
+.beam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--beam), transparent 55%, #FF6A00 85%, #FFC46B 95%, transparent);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A light that follows the pointer. */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+  transition: border-color 0.15s ease, translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(16rem circle at var(--x, 50%) var(--y, 0%), rgba(255, 106, 0, 0.16), transparent);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.spotlight:hover::before,
+.spotlight:focus-visible::before {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
   }
+
+  .spotlight:hover {
+    translate: 0 -2px;
+  }
+
+  /* --i is the place in the list, so that one follows the other. */
+  .rise {
+    animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 60ms) backwards;
+  }
+
+  .reveal {
+    animation: reveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 80ms) backwards;
+  }
+
+  .grow {
+    transform-origin: left;
+    animation: grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  }
+
+  .draw {
+    animation: draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  }
+
+  .count-up::after {
+    animation: count-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  }
+
+  .pop {
+    animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.2s backwards;
+  }
+
+  .badge-pop {
+    animation: badge-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  }
+
+  .draw-check path {
+    stroke-dasharray: 24;
+    animation: draw-check 0.4s ease-out 0.45s backwards;
+  }
+
+  /* These two stop within five seconds. Motion that goes on longer needs a pause button. */
+  .beam::after {
+    animation: beam 2.4s linear 2, beam-fade 4.8s ease-in-out;
+  }
+
+  .ping-ring {
+    animation: ping-ring 1.5s ease-out 3;
+  }
+
+  .sweep {
+    background-image: linear-gradient(100deg, transparent 30%, var(--line) 50%, transparent 70%);
+    background-size: 200% 100%;
+    animation: sweep 1.4s linear infinite;
+  }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes reveal {
+  from { opacity: 0; filter: blur(6px); transform: translateY(0.4em); }
+}
+
+@keyframes grow {
+  from { transform: scaleX(0); }
+}
+
+@keyframes draw {
+  from { stroke-dasharray: 0 100; }
+}
+
+@keyframes count-up {
+  from { --count: 0; }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.5); }
+}
+
+@keyframes badge-pop {
+  from { opacity: 0; transform: translate(-6px, 6px) scale(0.4); }
+}
+
+@keyframes draw-check {
+  from { stroke-dashoffset: 24; }
+}
+
+@keyframes beam {
+  to { --beam: 360deg; }
+}
+
+@keyframes beam-fade {
+  10%, 85% { opacity: 1; }
+}
+
+@keyframes ping-ring {
+  from { box-shadow: 0 0 0 0 rgba(255, 106, 0, 0.5); }
+  to { box-shadow: 0 0 0 10px rgba(255, 106, 0, 0); }
+}
+
+@keyframes sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
 }
