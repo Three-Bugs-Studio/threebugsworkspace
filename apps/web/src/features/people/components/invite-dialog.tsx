@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { UserRole } from '@threebugs/types';
-import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, Dialog, ErrorMessage, Field, inputStyles, toast } from '@threebugs/ui';
 import { useInvite } from '../hooks/use-people';
 import { ProjectPicker } from './project-picker';
 import { RolePicker } from './role-picker';
@@ -16,7 +16,15 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    invite.mutate({ email, role, ...(isClient && { projectIds }) }, { onSuccess: onClose });
+    invite.mutate(
+      { email, role, ...(isClient && { projectIds }) },
+      {
+        onSuccess: () => {
+          onClose();
+          toast('Invite sent');
+        },
+      },
+    );
   };
 
   return (
@@ -39,8 +47,8 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={invite.isPending || (isClient && projectIds.length === 0)}>
-            {invite.isPending ? 'Sending…' : 'Send invite'}
+          <Button type="submit" isLoading={invite.isPending} disabled={(isClient && projectIds.length === 0)}>
+            Send invite
           </Button>
         </div>
       </form>
