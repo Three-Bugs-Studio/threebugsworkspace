@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Frequency, RecurringTaskDto, UserRole } from '@threebugs/types';
 import { dayIn } from '@threebugs/utils';
-import { Button, checkboxStyles, confirm, Dialog, ErrorMessage, Field, inputStyles, listMotion } from '@threebugs/ui';
+import { Button, checkboxStyles, closeDialog, confirm, Dialog, ErrorMessage, Field, inputStyles, listMotion } from '@threebugs/ui';
 import { useFormats, useMe } from '@/features/auth';
 import {
   useCreateRecurringTask,
@@ -146,7 +146,7 @@ export function RecurringDialog({ projectId, onClose }: { projectId: string; onC
           </label>
           <ErrorMessage error={create.error} />
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={closeDialog}>
               Close
             </Button>
             <Button type="submit" isLoading={create.isPending}>
