@@ -3,7 +3,7 @@
 import React, { useDeferredValue, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { IdeaDto, IdeaStatus } from '@threebugs/types';
-import { Button, cn, ErrorMessage, inputStyles } from '@threebugs/ui';
+import { Button, cn, EmptyState, ErrorMessage, inputStyles, Loading } from '@threebugs/ui';
 import { useCanManagePeople } from '@/features/auth';
 import { PageHeader } from '@/features/shell';
 import { useDeleteIdea, useIdeas, useSetIdeaStatus, useToggleVote } from '../hooks/use-ideas';
@@ -52,9 +52,9 @@ export function IdeasPageContent() {
         <ErrorMessage error={error} onRetry={() => refetch()} />
         <ErrorMessage error={vote.error ?? setStatus.error ?? remove.error} />
       </div>
-      {isPending && <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>}
+      {isPending && <Loading />}
       {ideas?.length === 0 && (
-        <p className="text-sm text-text-muted">{search ? 'Nothing found.' : 'No ideas yet. Add the first one.'}</p>
+        <EmptyState title={search ? 'Nothing found' : 'No ideas yet'} text={search ? 'Try another word, or add it as a new idea.' : 'Add the first one, so others can vote for it.'} />
       )}
 
       {STATUSES.map((status) => {
@@ -62,14 +62,14 @@ export function IdeasPageContent() {
         if (group.length === 0) return null;
         return (
           <section key={status} aria-label={STATUS[status].label} className="mb-8">
-            <h2 className="mb-3 flex items-center gap-2 font-semibold">
+            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold">
               <span className={cn('h-2 w-2 rounded-full', STATUS[status].color)} />
               {STATUS[status].label}
-              <span className="font-mono text-xs font-normal text-text-muted">{group.length}</span>
+              <span className="text-sm font-normal text-text-muted">{group.length}</span>
             </h2>
-            <ul className="divide-y divide-line border border-line bg-bg-card">
+            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg-card">
               {group.map((idea) => (
-                <li key={idea.id} className="flex items-start gap-4 p-4">
+                <li key={idea.id} className="flex items-start gap-4 p-4 sm:p-6">
                   <button
                     type="button"
                     aria-pressed={idea.hasVoted}
@@ -77,8 +77,8 @@ export function IdeasPageContent() {
                     disabled={vote.isPending}
                     onClick={() => vote.mutate(idea)}
                     className={cn(
-                      'flex w-12 shrink-0 flex-col items-center rounded-sm border border-line py-1 font-mono text-sm hover:border-brand-orange',
-                      idea.hasVoted && 'border-brand-orange text-brand-orange',
+                      'flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-md border border-field text-sm font-semibold hover:border-brand-orange',
+                      idea.hasVoted && 'border-brand-orange bg-brand-orange/10 text-brand-orange',
                     )}
                   >
                     <ChevronUp aria-hidden className="h-4 w-4" />
@@ -89,7 +89,7 @@ export function IdeasPageContent() {
                     {idea.description && (
                       <p className="mt-1 whitespace-pre-line break-words text-sm text-text-muted">{idea.description}</p>
                     )}
-                    {idea.author && <p className="mt-1 text-xs text-text-muted">From {idea.author.name}</p>}
+                    {idea.author && <p className="mt-2 text-xs text-text-muted">From {idea.author.name}</p>}
                     {canManage && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         <select
@@ -99,7 +99,7 @@ export function IdeasPageContent() {
                           onChange={(event) =>
                             setStatus.mutate({ id: idea.id, status: event.target.value as IdeaStatus })
                           }
-                          className={cn(inputStyles, 'w-auto py-1 text-xs')}
+                          className={cn(inputStyles, 'w-auto')}
                         >
                           {STATUSES.map((each) => (
                             <option key={each} value={each}>
