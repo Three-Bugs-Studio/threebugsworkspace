@@ -2,7 +2,7 @@
 
 ## 1. Coding & File Conventions
 
-All source code must strictly comply with [`engineeringrule.md`](file:///d:/3bspace/engineeringrule.md).
+All source code must strictly comply with [`engineeringrule.md`](engineeringrule.md).
 
 ### File Line Length Constraints
 - **React Components (`*.tsx`)**: Maximum 200 lines.
