@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { TaskDto, TaskPriority, TaskStatus, UserRole } from '@threebugs/types';
-import { Button, checkboxStyles, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, checkboxStyles, confirm, Dialog, ErrorMessage, Field, inputStyles, toast } from '@threebugs/ui';
 import { COLUMNS } from '../columns';
 import {
   TaskFormValues,
@@ -73,25 +73,30 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
         : [...current.labelIds, id],
     }));
 
+  const close = (message: string) => {
+    onClose();
+    toast(message);
+  };
+
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     // Someone may have deleted a label while this was open.
     const labelIds = values.labelIds.filter((id) => labels.some((label) => label.id === id));
     const next = { ...values, title: values.title.trim(), labelIds };
     if (!task) {
-      create.mutate(next, { onSuccess: onClose });
+      create.mutate(next, { onSuccess: () => close('Task added') });
       return;
     }
     // Only what was changed here, so that a change somebody else made in the meantime stays.
     const changes = Object.entries(next).filter(
       ([name, value]) => String(value) !== String(initial[name as keyof TaskFormValues]),
     );
-    update.mutate(Object.fromEntries(changes), { onSuccess: onClose });
+    update.mutate(Object.fromEntries(changes), { onSuccess: () => close('Task saved') });
   };
 
-  const handleDelete = () => {
-    if (task && window.confirm(`Delete "${task.title}"? This cannot be undone.`)) {
-      remove.mutate(task.id, { onSuccess: onClose });
+  const handleDelete = async () => {
+    if (task && (await confirm({ title: `Delete "${task.title}"?`, text: 'This cannot be undone.', action: 'Delete' }))) {
+      remove.mutate(task.id, { onSuccess: () => close('Task deleted') });
     }
   };
 
@@ -155,7 +160,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
                 {labels.map((label) => (
                   <label
                     key={label.id}
-                    className="flex min-h-11 max-w-full cursor-pointer items-center gap-2 sm:min-h-9"
+                    className="flex min-h-11 max-w-full cursor-pointer items-center gap-2 sm:min-h-9 [&>span]:transition-colors [&:has(:checked)>span]:border-brand-orange [&:has(:checked)>span]:bg-brand-orange/15"
                   >
                     <input
                       type="checkbox"
@@ -189,6 +194,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
             <Button
               type="button"
               variant="danger"
+              isLoading={remove.isPending}
               disabled={isBusy}
               onClick={handleDelete}
               className="mr-auto"
@@ -200,8 +206,8 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
             {readOnly ? 'Close' : 'Cancel'}
           </Button>
           {!readOnly && (
-            <Button type="submit" disabled={isBusy}>
-              {save.isPending ? 'Saving…' : 'Save'}
+            <Button type="submit" isLoading={save.isPending} disabled={isBusy}>
+              Save
             </Button>
           )}
         </div>
