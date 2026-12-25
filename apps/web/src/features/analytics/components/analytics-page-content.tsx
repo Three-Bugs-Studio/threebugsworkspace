@@ -3,8 +3,10 @@
 import React, { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { dayIn } from '@threebugs/utils';
+import { Extra } from '@threebugs/types';
 import { cn, ErrorMessage, Field, inputStyles, Loading } from '@threebugs/ui';
-import { useCanEdit, useFormats, useMe } from '@/features/auth';
+import { useCanEdit, useFormats, useHasExtra, useMe } from '@/features/auth';
+import { UpgradeNotice } from '@/features/billing';
 import { useProjects } from '@/features/projects';
 import { PageHeader } from '@/features/shell';
 import { useTeam } from '@/features/tickets';
@@ -14,11 +16,31 @@ import { DayChart } from './day-chart';
 const DAY = 24 * 60 * 60 * 1000;
 const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 
+/** The analytics page, for the team of a studio whose plan includes it. */
 export function AnalyticsPageContent() {
+  const isTeam = useCanEdit();
+  const hasAnalytics = useHasExtra(Extra.ANALYTICS);
+
+  if (!isTeam) {
+    return <p className="text-text-muted">Only the studio can see this page.</p>;
+  }
+  return (
+    <>
+      <PageHeader label="Studio" title="Analytics" />
+      {hasAnalytics ? (
+        <Analytics />
+      ) : (
+        <UpgradeNotice extra={Extra.ANALYTICS} text="It shows how long work takes, and where it waits." />
+      )}
+    </>
+  );
+}
+
+/** The filters, the numbers and the charts. */
+function Analytics() {
   const { data: me } = useMe();
   const formats = useFormats();
-  const isTeam = useCanEdit();
-  const team = useTeam(isTeam);
+  const team = useTeam(true);
   // shortcut: offers the 100 newest projects, add a search when a studio has more.
   const projects = useProjects({ limit: 100 });
   const [today] = useState(() => dayIn(new Date(), me?.organization?.timezone ?? undefined));
@@ -31,13 +53,9 @@ export function AnalyticsPageContent() {
     queryKey: ['analytics', filter],
     queryFn: () => api.analytics(filter),
     // An empty date field is not a range yet.
-    enabled: isTeam && Boolean(range.from && range.to),
+    enabled: Boolean(range.from && range.to),
     placeholderData: keepPreviousData,
   });
-
-  if (!isTeam) {
-    return <p className="text-text-muted">Only the studio can see this page.</p>;
-  }
 
   const handlePreset = (value: string) => {
     setPreset(value);
@@ -48,7 +66,6 @@ export function AnalyticsPageContent() {
 
   return (
     <>
-      <PageHeader label="Studio" title="Analytics" />
       <div className="mb-6 grid gap-4 sm:flex sm:flex-wrap sm:items-end">
         <Field label="Period">
           <select value={preset} onChange={(event) => handlePreset(event.target.value)} className={inputStyles}>
