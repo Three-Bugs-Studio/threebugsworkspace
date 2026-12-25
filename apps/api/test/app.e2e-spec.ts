@@ -3,9 +3,8 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'crypto';
 import { createServer as createHttpServer } from 'http';
 import { AddressInfo, createServer, Server } from 'net';
 import { io } from 'socket.io-client';
-import Stripe from 'stripe';
 import { PrismaClient, UserRole } from '@threebugs/database';
-import { createFakeServices, createIdentityProvider, STRIPE_WEBHOOK_SECRET } from './fake-services';
+import { createFakeServices, createIdentityProvider, PADDLE_WEBHOOK_SECRET } from './fake-services';
 
 /**
  * Runs the built server (dist/main.js) against a real Postgres and talks to it over HTTP, like a client does.
@@ -20,6 +19,7 @@ let smtp: Server;
 let files: ReturnType<typeof createHttpServer>;
 const storedFiles = new Map<string, { type?: string; content: Buffer }>();
 const services = createFakeServices();
+const plans = new PrismaClient({ datasourceUrl: databaseUrl });
 let apiEnv: Record<string, string>;
 let api: ChildProcess;
 let base: string;
@@ -109,12 +109,15 @@ const toSession = ({ body, cookies }: Awaited<ReturnType<typeof call>>): Session
   user: body.user,
 });
 
+/** A new studio with every extra. Only the billing tests look at the plans. */
 async function register(name: string) {
   const response = await call('POST', '/auth/register', {
     body: { name, email: `${name}-${run}@example.com`, password: 'correct-horse' },
   });
   expect(response.status).toBe(201);
-  return toSession(response);
+  const session = toSession(response);
+  await plans.organization.update({ where: { id: session.user.organizationId }, data: { plan: 'UNLIMITED' } });
+  return session;
 }
 
 describe('API', () => {
@@ -136,10 +139,12 @@ describe('API', () => {
     const servicesUrl = `http://127.0.0.1:${await listen(services.server)}`;
     apiEnv = {
       API_URL: `http://127.0.0.1:${port}`,
-      STRIPE_SECRET_KEY: 'sk_test_fake',
-      STRIPE_WEBHOOK_SECRET,
-      STRIPE_PRICE_ID: 'price_seat',
-      STRIPE_API_URL: servicesUrl,
+      PADDLE_API_KEY: 'pdl_sdbx_apikey_fake',
+      PADDLE_WEBHOOK_SECRET,
+      PADDLE_PRICE_STARTER: 'pri_starter',
+      PADDLE_PRICE_PRO: 'pri_pro',
+      PADDLE_PRICE_UNLIMITED: 'pri_unlimited',
+      PADDLE_API_URL: servicesUrl,
       SLACK_WEBHOOK_ORIGIN: servicesUrl,
       GITHUB_API_URL: servicesUrl,
       JWT_SECRET: randomUUID() + randomUUID(),
@@ -175,6 +180,7 @@ describe('API', () => {
     smtp?.close();
     files?.close();
     services.server.close();
+    return plans.$disconnect();
   });
 
   it('tells a monitor that it runs, without a login', async () => {
@@ -1478,80 +1484,206 @@ describe('API', () => {
     });
 
     describe('billing', () => {
-      const stripe = new Stripe('sk_test_fake');
-      const customer = () => `cus_${nora.user.organizationId}`;
-      const webhook = async (type: string, secret = STRIPE_WEBHOOK_SECRET) => {
-        const payload = JSON.stringify({ id: 'evt_1', object: 'event', type, data: { object: { customer: customer() } } });
-        const headers = {
-          'content-type': 'application/json',
-          'stripe-signature': stripe.webhooks.generateTestHeaderString({ payload, secret }),
-        };
-        return (await fetch(`${base}/billing/webhook`, { method: 'POST', headers, body: payload })).status;
+      const customer = () => `ctm_${nora.user.organizationId}`;
+      const webhook = async (event_type: string, secret = PADDLE_WEBHOOK_SECRET) => {
+        const body = JSON.stringify({ event_id: 'evt_1', event_type, data: { customer_id: customer() } });
+        const ts = Math.floor(Date.now() / 1000);
+        const h1 = createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex');
+        const headers = { 'content-type': 'application/json', 'paddle-signature': `ts=${ts};h1=${h1}` };
+        return (await fetch(`${base}/billing/webhook`, { method: 'POST', headers, body })).status;
       };
-      const setSubscription = (status: string, reason: string | null = null) => {
-        const [old] = state.subscriptions;
-        const items = old?.items ?? { data: [{ id: 'si_1', quantity: 1 }] };
-        state.subscriptions = [{ id: 'sub_1', customer: customer(), status, cancellation_details: { reason }, items }];
+      /** What Paddle knows about the subscription of Nora. A message tells the API to look. */
+      const subscribe = async (status: string, price = 'pri_unlimited') => {
+        const items = [{ quantity: 1, price: { id: price } }];
+        state.subscriptions = [{ id: 'sub_1', customer_id: customer(), status, items }];
+        expect(await webhook('subscription.updated')).toBe(204);
       };
+      const billing = async () => (await call('GET', '/billing', { as: nora })).body;
+      const createProject = (name: string) => call('POST', '/projects', { as: nora, body: { name } });
+      const setStatus = (id: string, status: string) => call('PATCH', `/projects/${id}`, { as: nora, body: { status } });
+      let milo: Session;
 
-      it('shows prices with coupons and refuses codes that do not work', async () => {
-        const preview = (coupon?: string) => call('POST', '/billing/preview', { as: nora, body: { coupon } });
-        // Nora alone: the client is free.
-        expect((await preview('WELCOME20')).body).toEqual({ currency: 'USD', subtotal: 1000, discount: 200, tax: 0, total: 800 });
-        for (const code of ['NOPE', 'OTHERPLAN', 'NEWONLY']) expect((await preview(code)).status).toBe(400);
-        const checkout = await call('POST', '/billing/checkout', { as: nora, body: { coupon: 'WELCOME20' } });
-        expect(checkout.body.url).toContain('checkout.stripe.com');
-        expect(state.checkouts[0]).toMatchObject({ 'line_items[0][quantity]': '1', 'discounts[0][promotion_code]': 'promo_WELCOME20' });
+      beforeAll(async () => {
+        milo = await join('milo', 'MEMBER');
+        await db.organization.update({ where: { id: nora.user.organizationId }, data: { plan: 'FREE' } });
+      });
+      // The tests after this block use everything.
+      afterAll(() => subscribe('active'));
+
+      it('shows the price of each plan with coupons, and refuses codes that do not work', async () => {
+        const preview = (plan: string, coupon?: string) => call('POST', '/billing/preview', { as: nora, body: { plan, coupon } });
+        // The team has two people now, which changes nothing.
+        expect((await preview('STARTER', 'WELCOME20')).body).toEqual({ currency: 'USD', subtotal: 800, discount: 160, tax: 0, total: 640 });
+        expect((await preview('PRO')).body.total).toBe(1600);
+        expect((await preview('UNLIMITED')).body.total).toBe(5000);
+        for (const plan of ['FREE', 'NOPE', undefined]) expect((await preview(plan as string)).status).toBe(400);
+        for (const code of ['NOPE', 'OTHERPLAN', 'USEDUP']) expect((await preview('PRO', code)).status).toBe(400);
       });
 
-      it('locks a studio that did not pay, and opens it again', async () => {
-        const member = await join('milo', 'MEMBER');
-        setSubscription('unpaid');
-        expect(await webhook('customer.subscription.updated', 'whsec_wrong')).toBe(400);
-        expect((await call('GET', '/projects', { as: nora })).status).toBe(200);
+      it('starts a checkout for one studio, never for seats', async () => {
+        const checkout = (plan: string, coupon?: string) => call('POST', '/billing/checkout', { as: nora, body: { plan, coupon } });
+        // Her address already pays for another studio, whose invoices she must not see here.
+        state.customers = [{ id: 'ctm_other', email: nora.user.email, custom_data: { organizationId: 'other' } }];
+        expect((await checkout('STARTER')).status).toBe(409);
+        // A first try that stopped halfway left her own customer behind.
+        state.customers = [{ id: customer(), email: nora.user.email, custom_data: { organizationId: nora.user.organizationId } }];
+        expect((await checkout('STARTER', 'WELCOME20')).body.url).toMatch(/\/pay\?_ptxn=txn_new$/);
+        await checkout('PRO');
+        await checkout('UNLIMITED');
+        expect(state.checkouts).toEqual([
+          { items: [{ price_id: 'pri_starter', quantity: 1 }], customer_id: customer(), discount_id: 'dsc_WELCOME20' },
+          { items: [{ price_id: 'pri_pro', quantity: 1 }], customer_id: customer() },
+          { items: [{ price_id: 'pri_unlimited', quantity: 1 }], customer_id: customer() },
+        ]);
+      });
 
-        expect(await webhook('customer.subscription.updated')).toBe(204);
-        expect((await call('GET', '/projects', { as: nora })).status).toBe(402);
-        expect((await call('GET', '/projects', { as: member })).status).toBe(402);
-        expect((await call('GET', '/projects', { as: alice })).status).toBe(200);
-        expect((await call('GET', '/auth/me', { as: member })).body.isSuspended).toBe(true);
-        expect((await call('GET', '/billing', { as: nora })).body).toMatchObject({ status: 'unpaid', isSuspended: true, seats: 2 });
-        expect((await call('GET', '/billing', { as: member })).status).toBe(403);
-        expect((await call('POST', '/billing/portal', { as: nora })).body.url).toContain('billing.stripe.com');
+      it('takes the plan from the subscription, and falls back to Free when it ends', async () => {
+        state.subscriptions = [{ id: 'sub_1', customer_id: customer(), status: 'active', items: [{ quantity: 1, price: { id: 'pri_pro' } }] }];
+        expect(await webhook('subscription.updated', 'wrong')).toBe(400);
+        expect(await billing()).toMatchObject({ plan: 'FREE', status: null });
 
-        for (const [status, reason, expected] of [
-          ['past_due', null, 200],
-          ['canceled', 'payment_failed', 402],
-          ['canceled', 'cancellation_requested', 200],
-          ['active', null, 200],
-        ] as const) {
-          setSubscription(status, reason);
-          await webhook('customer.subscription.updated');
-          expect([status, (await call('GET', '/projects', { as: nora })).status]).toEqual([status, expected]);
+        for (const [status, plan] of [['active', 'PRO'], ['past_due', 'PRO'], ['canceled', 'FREE'], ['active', 'PRO'], ['paused', 'FREE']]) {
+          await subscribe(status, 'pri_pro');
+          expect([status, (await billing()).plan]).toEqual([status, plan]);
+          // Nobody is locked out, whatever happens to the payment.
+          expect((await call('GET', '/projects', { as: milo })).status).toBe(200);
         }
-        expect((await call('POST', '/billing/checkout', { as: nora, body: {} })).status).toBe(409);
+        expect((await call('GET', '/auth/me', { as: milo })).body.plan).toBe('FREE');
+        expect((await call('GET', '/billing', { as: milo })).status).toBe(403);
+        expect((await call('POST', '/billing/portal', { as: nora })).body.url).toContain('customer-portal.paddle.com');
+
+        // A new subscription counts, although Paddle keeps the old one.
+        const [paused] = state.subscriptions;
+        state.subscriptions = [paused, { ...paused, id: 'sub_2', status: 'active' }];
+        await webhook('subscription.created');
+        expect((await billing()).plan).toBe('PRO');
+        // A price that is missing in our settings must not take the plan away.
+        await subscribe('active', 'pri_unknown');
+        expect((await billing()).plan).toBe('PRO');
       });
 
-      it('lists invoices without drafts, only for the studio', async () => {
-        expect((await call('GET', '/billing/invoices', { as: nora })).body).toMatchObject([{ number: 'A-1', total: 2000, currency: 'USD' }]);
+      it('moves a running subscription up and down', async () => {
+        await subscribe('active', 'pri_starter');
+        const change = (plan: string, as = nora) => call('PUT', '/billing/plan', { as, body: { plan } });
+        const preview = async (plan: string) => (await call('POST', '/billing/preview', { as: nora, body: { plan } })).body;
+        expect((await change('PRO', milo)).status).toBe(403);
+        expect((await change('STARTER')).status).toBe(409);
+        expect((await change('FREE')).status).toBe(400);
+        expect((await call('POST', '/billing/checkout', { as: nora, body: { plan: 'PRO' } })).status).toBe(409);
+
+        state.updates = [];
+        expect(await preview('PRO')).toMatchObject({ total: 1600, change: { isCharge: true, amount: 400 } });
+        expect((await change('PRO')).status).toBe(204);
+        expect((await billing()).plan).toBe('PRO');
+        expect(await preview('STARTER')).toMatchObject({ total: 800, change: { isCharge: false, amount: 400 } });
+        expect((await change('STARTER')).status).toBe(204);
+        expect((await billing()).plan).toBe('STARTER');
+        expect(state.updates.map(({ path, body }) => [path, body])).toEqual([
+          ['/subscriptions/sub_1', { items: [{ price_id: 'pri_pro', quantity: 1 }], proration_billing_mode: 'prorated_immediately' }],
+          ['/subscriptions/sub_1', { items: [{ price_id: 'pri_starter', quantity: 1 }], proration_billing_mode: 'prorated_next_billing_period' }],
+        ]);
+
+        await subscribe('past_due', 'pri_starter');
+        expect((await change('PRO')).status).toBe(409);
+        expect((await call('POST', '/billing/preview', { as: nora, body: { plan: 'PRO' } })).status).toBe(409);
+      });
+
+      it('limits open projects, and lets a studio above the limit keep them', async () => {
+        await subscribe('active');
+        // The first project of Nora is completed, so it does not count.
+        const ids: string[] = [];
+        for (const name of ['One', 'Two', 'Three', 'Four', 'Five']) ids.push((await createProject(name)).body.id);
+        await subscribe('canceled');
+        expect(await billing()).toMatchObject({ plan: 'FREE', openProjects: 5 });
+        expect((await call('GET', '/projects', { as: nora })).body.data).toHaveLength(6);
+        for (const id of ids) {
+          expect((await call('PATCH', `/projects/${id}`, { as: nora, body: { description: 'Still ours' } })).status).toBe(200);
+          expect((await call('POST', `/projects/${id}/tasks`, { as: nora, body: { title: 'Still works' } })).status).toBe(201);
+        }
+
+        const refused = await createProject('Six');
+        expect(refused.status).toBe(403);
+        expect(refused.body.message).toContain('room for 3 projects');
+        // Three of five stay open, in every status that counts.
+        await setStatus(ids[0], 'COMPLETED');
+        await setStatus(ids[1], 'ARCHIVED');
+        await setStatus(ids[2], 'ON_HOLD');
+        await setStatus(ids[3], 'PLANNED');
+        expect((await billing()).openProjects).toBe(3);
+        expect((await createProject('Six')).status).toBe(403);
+        for (const id of [ids[0], ids[1]]) expect((await setStatus(id, 'ACTIVE')).status).toBe(403);
+        await setStatus(ids[4], 'COMPLETED');
+        expect((await setStatus(ids[0], 'ACTIVE')).status).toBe(200);
+      });
+
+      it('opens each extra on its own plan, and not one plan below', async () => {
+        const day = new Date().toISOString().slice(0, 10);
+        const slack = { secretUrl: `${apiEnv.SLACK_WEBHOOK_ORIGIN}/services/T/B/x` };
+        const extras: [string, string, string, string, object?][] = [
+          ['pri_none', 'pri_starter', 'GET', `/analytics?from=${day}&to=${day}`],
+          ['pri_none', 'pri_starter', 'PUT', '/integrations/slack', slack],
+          ['pri_starter', 'pri_pro', 'GET', '/audit-logs'],
+          ['pri_starter', 'pri_pro', 'GET', '/audit-logs/export'],
+          // Empty settings: past the plan, the API refuses them as wrong.
+          ['pri_pro', 'pri_unlimited', 'PUT', '/auth/sso', {}],
+        ];
+        for (const [below, own, method, path, body] of extras) {
+          await subscribe(below === 'pri_none' ? 'canceled' : 'active', below);
+          const refused = await call(method, path, { as: nora, body });
+          expect([path, refused.status]).toEqual([path, 403]);
+          expect(refused.body.message).toContain('is part of the');
+          await subscribe('active', own);
+          expect([path, (await call(method, path, { as: nora, body })).status]).toEqual([path, body && !('secretUrl' in body) ? 400 : body ? 204 : 200]);
+        }
+      });
+
+      it('deletes nothing when a plan ends: Slack is silent and the audit log has no gap', async () => {
+        await subscribe('canceled');
+        const before = state.slack.length;
+        await createTask('On the free plan');
+        const { body: slack } = await call('GET', '/integrations/slack', { as: nora });
+        expect(slack.connection).toEqual({ isActive: true, lastError: null });
+
+        await subscribe('active');
+        await createTask('On a paid plan');
+        await waitFor(() => state.slack.length > before);
+        expect(state.slack.slice(before).map((message) => JSON.stringify(message))).toEqual([expect.stringContaining('On a paid plan')]);
+        const { body: log } = await call('GET', '/audit-logs?action=createTask', { as: nora });
+        expect(JSON.stringify(log.data)).toContain('On the free plan');
+      });
+
+      it('gives everything to everyone on a server without billing', async () => {
+        await subscribe('canceled');
+        const { API_URL, JWT_SECRET } = apiEnv;
+        const probe = createServer();
+        const port = await listen(probe);
+        await new Promise((resolve) => probe.close(resolve));
+        const other = startApi({ API_URL, JWT_SECRET, PORT: String(port), PADDLE_API_KEY: '', PADDLE_WEBHOOK_SECRET: '' });
+        try {
+          const ask = (method: string, path: string, body?: object) =>
+            fetch(`http://127.0.0.1:${port}/api/v1${path}`, {
+              method,
+              headers: { 'content-type': 'application/json', authorization: `Bearer ${nora.token}` },
+              body: body && JSON.stringify(body),
+            });
+          await waitFor(() => ask('GET', '/health').then(({ ok }) => ok, () => false));
+          expect(await (await ask('GET', '/billing')).json()).toMatchObject({ isEnabled: false, plan: 'UNLIMITED' });
+          expect((await ask('POST', '/projects', { name: 'Without a limit' })).status).toBe(201);
+          expect((await ask('GET', '/audit-logs')).status).toBe(200);
+        } finally {
+          other.kill();
+        }
+      }, 30_000);
+
+      it('lists invoices, only for the studio', async () => {
+        await subscribe('active', 'pri_pro');
+        expect((await call('GET', '/billing/invoices', { as: nora })).body).toMatchObject([{ id: 'txn_1', number: 'A-1', total: 1600, currency: 'USD', hasPdf: true }]);
+        expect((await call('GET', '/billing/invoices/txn_1/pdf', { as: nora })).body.url).toContain('txn_1.pdf');
+        expect((await call('GET', '/billing/invoices/txn_1/pdf', { as: bob })).status).toBe(404);
         expect((await call('GET', '/billing/invoices', { as: bob })).body).toEqual([]);
         expect((await call('POST', '/billing/coupon', { as: nora, body: { coupon: 'WELCOME20' } })).status).toBe(204);
+        expect((await call('POST', '/billing/coupon', { as: nora, body: { coupon: 'NOPE' } })).status).toBe(400);
       });
-
-      it('reports the seats once a day, also with two servers', async () => {
-        const updates = () => state.updates.filter(({ fields }) => fields['items[0][quantity]']);
-        const others = [0, 1].map(() => startApi({ ...apiEnv, PORT: '0' }));
-        try {
-          await waitFor(() => updates().length > 0);
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-        } finally {
-          others.forEach((other) => other.kill());
-        }
-        expect(updates()).toMatchObject([
-          { path: '/v1/subscriptions/sub_1', fields: { 'items[0][id]': 'si_1', 'items[0][quantity]': '2', proration_behavior: 'create_prorations' } },
-        ]);
-        expect((await call('GET', '/billing', { as: nora })).body.reports).toMatchObject([{ seats: 2 }]);
-      }, 30_000);
     });
 
     describe('company login', () => {
@@ -1596,6 +1728,16 @@ describe('API', () => {
         expect(await role('nora')).toBe('OWNER');
         await login(mail('cleo'));
         expect(await role('cleo')).toBe('CLIENT');
+      });
+
+      it('still lets the team in after the plan ended, but takes no new settings', async () => {
+        const setPlan = (plan: 'FREE' | 'UNLIMITED') =>
+          db.organization.update({ where: { id: nora.user.organizationId }, data: { plan } });
+        await setPlan('FREE');
+        expect((await login(mail('sam'))).isIn).toBe(true);
+        expect((await call('GET', '/auth/sso', { as: nora })).body.connection.issuer).toBe(issuer);
+        expect((await save({ sessionHours: 2 })).status).toBe(403);
+        await setPlan('UNLIMITED');
       });
 
       it('never opens an account of another studio', async () => {
