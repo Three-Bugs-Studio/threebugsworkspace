@@ -1,3 +1,7 @@
+import type { PaidPlan, Plan } from './plans';
+
+export * from './plans';
+
 export enum ProjectStatus {
   PLANNED = 'PLANNED',
   ACTIVE = 'ACTIVE',
@@ -125,8 +129,8 @@ export interface ProfileDto extends AuthUserResponse {
   mutedNotifications: NotificationType[];
   emailNotifications: NotificationType[];
   organization: OrganizationSettingsDto | null;
-  /** After a failed payment only the billing page works. */
-  isSuspended: boolean;
+  /** What the studio may use. Without billing on the server it is the biggest plan. */
+  plan: Plan;
 }
 
 export type UpdateProfileInput = Partial<
@@ -617,13 +621,16 @@ export interface KanbanBoardSocketEvents {
 
 export interface BillingDto {
   isEnabled: boolean;
-  /** As Stripe calls it, such as active or past_due. Empty: never subscribed. */
+  plan: Plan;
+  /** As Paddle calls it, such as active or past_due. Empty: never subscribed. */
   status: string | null;
-  isSuspended: boolean;
-  /** Everyone on the team. Clients are free. */
-  seats: number;
-  /** Newest first. */
-  reports: { day: string; seats: number }[];
+  /** The ones that count towards the limit of the plan. */
+  openProjects: number;
+}
+
+export interface PlanChoice {
+  plan: PaidPlan;
+  coupon?: string;
 }
 
 /** Amounts are in the smallest unit of the currency, such as cents. */
@@ -633,6 +640,8 @@ export interface BillingPreviewDto {
   discount: number;
   tax: number;
   total: number;
+  /** Only when the plan changes: what is charged right away, or counts towards the next invoice. */
+  change?: { isCharge: boolean; amount: number };
 }
 
 export interface InvoiceDto {
@@ -642,7 +651,7 @@ export interface InvoiceDto {
   currency: string;
   total: number;
   status: string | null;
-  pdfUrl: string | null;
+  hasPdf: boolean;
 }
 
 export interface SlackConnectionDto {
