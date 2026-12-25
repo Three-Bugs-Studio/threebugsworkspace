@@ -118,10 +118,9 @@ apps/
   web/              # Next.js 15 App Router Frontend
   api/              # NestJS Modular Monolith API
 packages/
-  ui/               # Shared shadcn/ui components
+  ui/               # Shared UI components
   config/           # Environment and app config
   database/         # Prisma schema and migrations
-  eslint-config/    # Shared ESLint rules
   tsconfig/         # Shared TS compiler options
   sdk/              # Type-safe API Client
   types/            # Shared Domain/DTO Types
@@ -129,5 +128,5 @@ packages/
 infrastructure/
   docker/           # Docker compose definitions
   nginx/            # Reverse proxy setup
-  scripts/          # Dev setup and database seeder
+  scripts/          # Dev setup
 ```
