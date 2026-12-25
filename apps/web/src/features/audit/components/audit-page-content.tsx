@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AuditLogDto } from '@threebugs/types';
+import { AuditLogDto, Extra } from '@threebugs/types';
 import { Button, EmptyState, ErrorMessage, Field, inputStyles, Loading } from '@threebugs/ui';
-import { useFormats } from '@/features/auth';
+import { useFormats, useHasExtra } from '@/features/auth';
+import { UpgradeNotice } from '@/features/billing';
 import { useMembers } from '@/features/people';
 import { PageHeader } from '@/features/shell';
 import { useAuditLogs, useExportAuditLogs } from '../hooks/use-audit-logs';
@@ -49,7 +50,19 @@ function Changes({ changes }: Pick<AuditLogDto, 'changes'>) {
   );
 }
 
+/** The audit log, for studios whose plan includes it. */
 export function AuditPageContent() {
+  if (useHasExtra(Extra.AUDIT_LOG)) return <AuditLog />;
+  return (
+    <>
+      <PageHeader label="Studio" title="Audit log" />
+      <UpgradeNotice extra={Extra.AUDIT_LOG} text="Changes are recorded on every plan, so you can read them later." />
+    </>
+  );
+}
+
+/** The entries with their filters, and the download. */
+function AuditLog() {
   const formats = useFormats();
   const [values, setValues] = useState(EMPTY);
   const filter = {
