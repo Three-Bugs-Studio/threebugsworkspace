@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ChatRoomDto } from '@threebugs/types';
-import { Button, cn, ErrorMessage, inputStyles } from '@threebugs/ui';
+import { Button, cn, ErrorMessage, inputStyles, Loading } from '@threebugs/ui';
 import { useFormats, useMe } from '@/features/auth';
 import { Markdown } from '@/features/kanban';
 import { useChatMessages, useMarkRoomRead, useSendMessage } from '../hooks/use-chat';
@@ -63,10 +63,10 @@ export function Conversation({ room }: { room: ChatRoomDto }) {
         role="log"
         aria-label={`Messages in ${room.name}`}
         tabIndex={0}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
       >
         <ErrorMessage error={error} onRetry={() => refetch()} />
-        {isPending && <p role="status" className="font-mono text-sm text-text-muted">Loading…</p>}
+        {isPending && <Loading />}
         {data && messages.length === 0 && <p className="text-sm text-text-muted">No messages yet. Say hello.</p>}
         {hasNextPage && (
           <Button type="button" variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={showOlder}>
@@ -76,7 +76,7 @@ export function Conversation({ room }: { room: ChatRoomDto }) {
         {[...messages].reverse().map((message) => (
           <div
             key={message.id}
-            className={cn('border-l-2 border-line pl-3', message.author.id === me?.id && 'border-brand-orange')}
+            className={cn('w-fit max-w-[85%] rounded-lg bg-white/5 px-4 py-3', message.author.id === me?.id && 'ml-auto bg-brand-orange/15')}
           >
             <p className="mb-1 text-xs text-text-muted">
               <span className="font-medium text-text-light">{message.author.name}</span>{' '}
