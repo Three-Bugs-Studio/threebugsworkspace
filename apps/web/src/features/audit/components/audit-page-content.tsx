@@ -74,7 +74,7 @@ export function AuditPageContent() {
   return (
     <>
       <PageHeader label="Studio" title="Audit log" description="Who changed what in your studio. Nobody can edit it.">
-        <Button type="button" variant="secondary" disabled={download.isPending} onClick={() => download.mutate(filter)}>
+        <Button type="button" variant="secondary" isLoading={download.isPending} onClick={() => download.mutate(filter)}>
           Download CSV
         </Button>
       </PageHeader>

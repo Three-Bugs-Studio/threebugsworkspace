@@ -17,7 +17,7 @@ export function PasswordInput({ className, ...props }: Omit<React.ComponentProps
         onClick={() => setIsVisible(!isVisible)}
         className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-text-muted hover:text-text-light"
       >
-        <Icon weight="duotone" aria-hidden className="h-4 w-4" />
+        <Icon key={String(isVisible)} weight="duotone" aria-hidden className="swap h-5 w-5" />
       </button>
     </span>
   );

@@ -2,7 +2,7 @@
 
 ## 1. Coding & File Conventions
 
-All source code must strictly comply with [`engineeringrule.md`](file:///d:/3bspace/engineeringrule.md).
+All source code must strictly comply with [`engineeringrule.md`](engineeringrule.md).
 
 ### File Line Length Constraints
 - **React Components (`*.tsx`)**: Maximum 200 lines.
@@ -55,7 +55,7 @@ pnpm install
 ```
 
 #### Step 2: Spin Up Docker Services
-Launch PostgreSQL, Redis, and Mailpit via Docker Compose:
+Launch PostgreSQL and Mailpit via Docker Compose:
 ```bash
 docker compose -f infrastructure/docker/docker-compose.yml up -d
 ```
@@ -111,8 +111,8 @@ docs(architecture): update domain boundary diagram
 - **GitHub Actions Integration**: Automated on PRs to `main` branch.
   - Linting (`pnpm run lint`)
   - Typechecking (`pnpm run typecheck`)
-  - Unit & Integration Testing (`pnpm run test`)
-  - Docker Image Build & Verification
+  - Unit Testing (`pnpm run test`)
+  - End-to-End Testing on a real Postgres
 - **Production Deployment**:
-  - API & Web apps packaged into multi-stage optimized Docker images.
-  - Nginx reverse proxy handles SSL termination, static caching, and rate limiting.
+  - There are no Docker images for the API and Web apps yet. Build them with `pnpm run build`, apply the migrations with `pnpm --filter @threebugs/database deploy:migrate`, then run the `start` script of each app.
+  - [`nginx.conf`](infrastructure/nginx/nginx.conf) is an example reverse proxy that sends traffic to the two apps. It has no HTTPS, so add that yourself. The API limits the number of requests itself.

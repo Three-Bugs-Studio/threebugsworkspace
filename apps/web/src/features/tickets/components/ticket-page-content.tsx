@@ -78,8 +78,8 @@ export function TicketPageContent({ ticketId }: { ticketId: string }) {
             />
             <ErrorMessage error={reply.error} />
             <div className="flex justify-end">
-              <Button type="submit" disabled={reply.isPending || !body.trim()}>
-                {reply.isPending ? 'Sending…' : 'Send answer'}
+              <Button type="submit" isLoading={reply.isPending} disabled={!body.trim()}>
+                Send answer
               </Button>
             </div>
           </form>

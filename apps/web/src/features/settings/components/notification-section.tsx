@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { NotificationType, ProfileDto, UserRole } from '@threebugs/types';
-import { checkboxStyles, ErrorMessage } from '@threebugs/ui';
+import { ErrorMessage, switchStyles } from '@threebugs/ui';
 import { useCanManagePeople } from '@/features/auth';
 import { useUpdateProfile } from '../hooks/use-settings';
 import { Section } from './section';
@@ -54,10 +54,11 @@ export function NotificationSection({ me }: { me: ProfileDto }) {
                 <label className="flex h-11 cursor-pointer items-center justify-center">
                   <input
                     type="checkbox"
+                    role="switch"
                     aria-label={`${LABELS[type]}: in the app`}
                     checked={!me.mutedNotifications.includes(type)}
                     onChange={() => update.mutate({ mutedNotifications: toggle(me.mutedNotifications, type) })}
-                    className={checkboxStyles}
+                    className={switchStyles}
                   />
                 </label>
               </td>
@@ -65,10 +66,11 @@ export function NotificationSection({ me }: { me: ProfileDto }) {
                 <label className="flex h-11 cursor-pointer items-center justify-center">
                   <input
                     type="checkbox"
+                    role="switch"
                     aria-label={`${LABELS[type]}: by email`}
                     checked={me.emailNotifications.includes(type)}
                     onChange={() => update.mutate({ emailNotifications: toggle(me.emailNotifications, type) })}
-                    className={checkboxStyles}
+                    className={switchStyles}
                   />
                 </label>
               </td>

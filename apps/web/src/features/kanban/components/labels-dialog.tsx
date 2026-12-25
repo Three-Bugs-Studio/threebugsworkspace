@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { LabelDto } from '@threebugs/types';
-import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, confirm, Dialog, ErrorMessage, Field, inputStyles, listMotion } from '@threebugs/ui';
 import { useCreateLabel, useDeleteLabel, useLabels } from '../hooks/use-tasks';
 import { LabelChip } from './label-chip';
 
@@ -18,8 +18,8 @@ export function LabelsDialog({ projectId, onClose }: { projectId: string; onClos
     create.mutate({ name, color }, { onSuccess: () => setName('') });
   };
 
-  const handleDelete = (label: LabelDto) => {
-    if (window.confirm(`Delete the label "${label.name}"? It comes off every task, and the tasks stay.`)) {
+  const handleDelete = async (label: LabelDto) => {
+    if (await confirm({ title: `Delete the label "${label.name}"?`, text: 'It comes off every task, and the tasks stay.', action: 'Delete' })) {
       remove.mutate(label.id);
     }
   };
@@ -29,7 +29,7 @@ export function LabelsDialog({ projectId, onClose }: { projectId: string; onClos
       <div className="space-y-6">
         <ErrorMessage error={error} onRetry={() => refetch()} />
         {labels?.length === 0 && <p className="text-sm text-text-muted">No labels yet. Your whole studio shares them.</p>}
-        <ul className="divide-y divide-line">
+        <ul ref={listMotion} className="divide-y divide-line">
           {labels?.map((label) => (
             <li key={label.id} className="flex items-center justify-between gap-3 py-2">
               <LabelChip label={label} />
@@ -73,7 +73,7 @@ export function LabelsDialog({ projectId, onClose }: { projectId: string; onClos
             <Button type="button" variant="secondary" onClick={onClose}>
               Close
             </Button>
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" isLoading={create.isPending}>
               Add label
             </Button>
           </div>

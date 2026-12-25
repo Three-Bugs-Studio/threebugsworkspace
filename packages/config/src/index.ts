@@ -5,7 +5,6 @@ export const envSchema = z.object({
   PORT: z.string().transform(Number).default('4000'),
   DATABASE_URL: z.string().min(1),
   DIRECT_URL: z.string().optional(),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
   JWT_SECRET: z
     .string()
     .min(32, 'JWT_SECRET must have at least 32 characters')

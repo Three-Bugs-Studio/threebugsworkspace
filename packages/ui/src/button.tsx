@@ -23,7 +23,7 @@ const sizes = {
 /** The button look, also for links that act like a button. */
 export function buttonStyles(variant: keyof typeof variants = 'primary', size: keyof typeof sizes = 'md') {
   return cn(
-    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50',
+    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md font-semibold motion-safe:active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50',
     variants[variant],
     sizes[size],
   );
@@ -32,11 +32,31 @@ export function buttonStyles(variant: keyof typeof variants = 'primary', size: k
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: keyof typeof variants;
   size?: keyof typeof sizes;
+  /** Waiting for the server. The text keeps its room, so nothing jumps. */
+  isLoading?: boolean;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => (
-    <button ref={ref} className={cn(buttonStyles(variant, size), className)} {...props} />
+  ({ className, variant, size, isLoading, disabled, children, ...props }, ref) => (
+    <button
+      ref={ref}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
+      className={cn(buttonStyles(variant, size), className, isLoading && 'relative text-transparent')}
+      {...props}
+    >
+      {children}
+      {isLoading && (
+        <span aria-hidden className="absolute inset-0 grid place-items-center">
+          <span
+            className={cn(
+              'h-4 w-4 rounded-full border-2 motion-safe:animate-spin',
+              !variant || variant === 'primary' ? 'border-black/30 border-t-black' : 'border-line border-t-text-light',
+            )}
+          />
+        </span>
+      )}
+    </button>
   ),
 );
 

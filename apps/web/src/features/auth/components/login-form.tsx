@@ -42,8 +42,8 @@ export const LoginForm: React.FC = () => {
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
-        <Button type="submit" disabled={login.isPending} className="w-full">
-          {login.isPending ? 'Signing in…' : 'Sign in'}
+        <Button type="submit" isLoading={login.isPending} className="w-full">
+          Sign in
         </Button>
         <p className="text-center text-sm">
           <Link href="/forgot-password" className="inline-block py-2 font-medium text-brand-orange hover:underline">

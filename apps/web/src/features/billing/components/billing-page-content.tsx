@@ -80,8 +80,8 @@ function Billing({ billing, isPaid }: { billing: BillingDto; isPaid: boolean }) 
         <CouponForm isSubscribed={isRunning} />
         {billing.status && (
           <div className="border-t border-line pt-4">
-            <Button type="button" variant="secondary" disabled={portal.isPending} onClick={() => portal.mutate()}>
-              {portal.isPending ? 'Opening…' : 'Payment settings'}
+            <Button type="button" variant="secondary" isLoading={portal.isPending} onClick={() => portal.mutate()}>
+              Payment settings
             </Button>
             <p className="mt-2 text-xs text-text-muted">Change the card or cancel on the page of Stripe.</p>
             <ErrorMessage error={portal.error} />

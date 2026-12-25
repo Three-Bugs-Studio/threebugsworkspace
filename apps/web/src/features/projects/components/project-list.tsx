@@ -7,7 +7,8 @@ import { NoProjects } from './no-projects';
 import { ProjectCard } from './project-card';
 
 export function ProjectList({ limit }: { limit: number }) {
-  const [page, setPage] = useState(1);
+  // The step tells from which side the new page comes in.
+  const [{ page, step }, setPage] = useState({ page: 1, step: 1 });
   const { data, error, isPending, refetch } = useProjects({ page, limit });
 
   if (isPending) {
@@ -31,7 +32,11 @@ export function ProjectList({ limit }: { limit: number }) {
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
+      <div
+        key={data.meta.page}
+        style={{ '--step': step } as React.CSSProperties}
+        className="page-in grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3"
+      >
         {data.data.map((project) => (
           <ProjectCard key={project.id} project={project} />
         ))}
@@ -44,19 +49,19 @@ export function ProjectList({ limit }: { limit: number }) {
             variant="secondary"
             size="sm"
             disabled={!data.meta.hasPrevPage}
-            onClick={() => setPage(page - 1)}
+            onClick={() => setPage({ page: page - 1, step: -1 })}
           >
             Previous
           </Button>
           <span className="text-sm text-text-muted">
-            Page {data.meta.page} of {data.meta.totalPages}
+            Page <span key={data.meta.page} className="tick">{data.meta.page}</span> of {data.meta.totalPages}
           </span>
           <Button
             type="button"
             variant="secondary"
             size="sm"
             disabled={!data.meta.hasNextPage}
-            onClick={() => setPage(page + 1)}
+            onClick={() => setPage({ page: page + 1, step: 1 })}
           >
             Next
           </Button>

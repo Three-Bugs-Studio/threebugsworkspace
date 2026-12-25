@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { RepeatIcon, TagIcon } from '@phosphor-icons/react/ssr';
+import { RepeatIcon, TagIcon, XIcon } from '@phosphor-icons/react/ssr';
 import { TaskStatus } from '@threebugs/types';
 import { Button, cn, ErrorMessage, Loading, Segmented } from '@threebugs/ui';
 import { useKanbanSocket } from '../hooks/use-kanban-socket';
@@ -125,11 +125,20 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
                   style={{ backgroundColor: label.color }}
                 />
                 <span className="truncate">{label.name}</span>
+                <span
+                  aria-hidden
+                  className={cn(
+                    '-ml-2 flex w-0 overflow-hidden opacity-0 motion-safe:transition-all',
+                    isActive && 'ml-0 w-3 opacity-100',
+                  )}
+                >
+                  <XIcon weight="bold" className="h-3 w-3 shrink-0" />
+                </span>
               </button>
             );
           })}
           {filter.length > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setFilter([])}>
+            <Button type="button" variant="ghost" size="sm" className="swap" onClick={() => setFilter([])}>
               Clear
             </Button>
           )}

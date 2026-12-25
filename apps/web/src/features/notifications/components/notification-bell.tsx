@@ -5,7 +5,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { BellIcon } from '@phosphor-icons/react/ssr';
 import { NotificationDto, NotificationType } from '@threebugs/types';
-import { Button, buttonStyles, cn, ErrorMessage } from '@threebugs/ui';
+import { Button, buttonStyles, cn, ErrorMessage, listMotion } from '@threebugs/ui';
 import { useFormats } from '@/features/auth';
 import { useMarkRead, useNotifications } from '../hooks/use-notifications';
 
@@ -71,12 +71,12 @@ export function NotificationBell() {
         role="region"
         aria-label="Notifications"
         onScroll={handleScroll}
-        className="inset-x-2 bottom-auto top-16 m-0 max-h-[75vh] w-auto overflow-y-auto rounded-xl border border-line bg-bg-card p-4 text-text-light shadow-2xl md:left-[calc(var(--sidebar)+0.5rem)] md:right-auto md:top-3 md:w-96"
+        className="dropdown inset-x-2 bottom-auto top-16 m-0 max-h-[75vh] w-auto overflow-y-auto rounded-xl border border-line bg-bg-card p-4 text-text-light shadow-2xl md:left-[calc(var(--sidebar)+0.5rem)] md:right-auto md:top-3 md:w-96"
       >
         <h2 className="mb-3 font-semibold">Notifications</h2>
         <ErrorMessage error={error} onRetry={() => refetch()} />
         {data && notifications.length === 0 && <p className="text-sm text-text-muted">Nothing here yet.</p>}
-        <ul className="divide-y divide-line">
+        <ul ref={listMotion} className="divide-y divide-line">
           {notifications.map((notification) => (
             <li key={notification.id}>
               <Link

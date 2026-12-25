@@ -55,8 +55,8 @@ export function EmailSection({ me }: { me: ProfileDto }) {
             />
           </Field>
         )}
-        <Button type="submit" size="sm" disabled={change.isPending}>
-          {change.isPending ? 'Sending…' : 'Send confirmation link'}
+        <Button type="submit" size="sm" isLoading={change.isPending}>
+          Send confirmation link
         </Button>
       </form>
     </Section>

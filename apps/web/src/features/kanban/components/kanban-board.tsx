@@ -26,9 +26,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   // Local copy, so a dropped card stays where it was dropped while the server saves it.
   const [tasks, setTasks] = useState<TaskDto[]>(initialTasks);
 
+  // Only a task that was not here before comes in with a motion, not one that moves.
+  const [known] = useState(() => new Set(initialTasks.map(({ id }) => id)));
+
   useEffect(() => {
     setTasks(initialTasks);
   }, [initialTasks]);
+
+  useEffect(() => {
+    tasks.forEach(({ id }) => known.add(id));
+  }, [tasks, known]);
 
   const getColumnTasks = (status: TaskStatus) => {
     return tasks
@@ -120,7 +127,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             onKeyDown={(event) => event.key === 'Enter' && onTaskClick(task)}
                             className="mb-2 cursor-pointer rounded-md"
                           >
-                            <TaskCard task={task} />
+                            <div className={known.has(task.id) ? undefined : 'rise'}>
+                              <TaskCard task={task} />
+                            </div>
                           </div>
                         )}
                       </Draggable>
