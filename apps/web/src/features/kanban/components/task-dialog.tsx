@@ -2,9 +2,16 @@
 
 import React, { useState } from 'react';
 import { TaskDto, TaskPriority, TaskStatus, UserRole } from '@threebugs/types';
-import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, checkboxStyles, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { COLUMNS } from '../columns';
-import { TaskFormValues, useDeleteTask, useCreateTask, useLabels, useProjectPeople, useUpdateTask } from '../hooks/use-tasks';
+import {
+  TaskFormValues,
+  useDeleteTask,
+  useCreateTask,
+  useLabels,
+  useProjectPeople,
+  useUpdateTask,
+} from '../hooks/use-tasks';
 import { LabelChip } from './label-chip';
 import { PRIORITY_LABELS } from './task-card';
 import { TaskComments } from './task-comments';
@@ -47,8 +54,9 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
 
   const bind = (name: Exclude<keyof TaskFormValues, 'isInternal' | 'labelIds'>) => ({
     value: values[name],
-    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-      setValues((current) => ({ ...current, [name]: event.target.value })),
+    onChange: (
+      event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+    ) => setValues((current) => ({ ...current, [name]: event.target.value })),
     className: inputStyles,
   });
 
@@ -83,7 +91,11 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
   };
 
   return (
-    <Dialog title={task ? `TASK-${task.number}` : 'New task'} onClose={onClose} isWide={Boolean(task)}>
+    <Dialog
+      title={task ? `TASK-${task.number}` : 'New task'}
+      onClose={onClose}
+      isWide={Boolean(task)}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={readOnly} className="space-y-4">
           <Field label="Title">
@@ -92,7 +104,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
           <Field label="Description">
             <textarea rows={4} {...bind('description')} />
           </Field>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Status">
               <select {...bind('status')}>
                 {COLUMNS.map(({ id, label }) => (
@@ -111,6 +123,16 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
                 ))}
               </select>
             </Field>
+            <Field label="Assigned to">
+              <select {...bind('assigneeId')}>
+                <option value="">Nobody</option>
+                {assignees.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Start date">
@@ -120,38 +142,36 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
               <input type="date" min={values.startDate} {...bind('dueDate')} />
             </Field>
           </div>
-          <Field label="Assigned to">
-            <select {...bind('assigneeId')}>
-              <option value="">Nobody</option>
-              {assignees.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
           {!readOnly && labels.length > 0 && (
-            <div role="group" aria-label="Labels" className="flex flex-wrap gap-x-4 gap-y-2">
-              {labels.map((label) => (
-                <label key={label.id} className="flex max-w-full cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={values.labelIds.includes(label.id)}
-                    onChange={() => toggleLabel(label.id)}
-                    className="accent-brand-orange"
-                  />
-                  <LabelChip label={label} />
-                </label>
-              ))}
-            </div>
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium">Labels</legend>
+              <div className="flex flex-wrap gap-x-6">
+                {labels.map((label) => (
+                  <label
+                    key={label.id}
+                    className="flex min-h-11 max-w-full cursor-pointer items-center gap-2 sm:min-h-9"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={values.labelIds.includes(label.id)}
+                      onChange={() => toggleLabel(label.id)}
+                      className={checkboxStyles}
+                    />
+                    <LabelChip label={label} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
           {!readOnly && (
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm sm:min-h-9">
               <input
                 type="checkbox"
                 checked={values.isInternal}
-                onChange={(event) => setValues((current) => ({ ...current, isInternal: event.target.checked }))}
-                className="accent-brand-orange"
+                onChange={(event) =>
+                  setValues((current) => ({ ...current, isInternal: event.target.checked }))
+                }
+                className={checkboxStyles}
               />
               Internal: hide this task from clients
             </label>
@@ -160,7 +180,13 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
         <ErrorMessage error={save.error ?? remove.error ?? peopleError ?? labelsError} />
         <div className="flex flex-wrap justify-end gap-3">
           {task && !readOnly && (
-            <Button type="button" variant="danger" disabled={isBusy} onClick={handleDelete} className="mr-auto">
+            <Button
+              type="button"
+              variant="danger"
+              disabled={isBusy}
+              onClick={handleDelete}
+              className="mr-auto"
+            >
               Delete
             </Button>
           )}
@@ -177,9 +203,13 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
       {task && (
         <div className="mt-6 space-y-6 border-t border-line pt-6">
           <TaskDependencies projectId={projectId} task={task} readOnly={readOnly} />
-          <TaskComments projectId={projectId} taskId={task.id} people={task.isInternal ? team : people} />
+          <TaskComments
+            projectId={projectId}
+            taskId={task.id}
+            people={task.isInternal ? team : people}
+          />
           <details onToggle={(event) => setIsHistoryOpen(event.currentTarget.open)}>
-            <summary className="mb-4 cursor-pointer font-semibold">History</summary>
+            <summary className="mb-2 cursor-pointer rounded-md py-2.5 font-semibold">History</summary>
             {isHistoryOpen && <TaskHistory projectId={projectId} taskId={task.id} />}
           </details>
         </div>
