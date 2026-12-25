@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { TaskDto, TaskStatus } from '@threebugs/types';
-import { Button, ErrorMessage, inputStyles } from '@threebugs/ui';
+import { Button, ErrorMessage, inputStyles, listMotion } from '@threebugs/ui';
 import { useAddDependency, useRemoveDependency, useTasks } from '../hooks/use-tasks';
 
 interface TaskDependenciesProps {
@@ -25,7 +25,7 @@ export function TaskDependencies({ projectId, task, readOnly }: TaskDependencies
   return (
     <section aria-label="Waits for" className="space-y-3">
       <h3 className="font-semibold">Waits for</h3>
-      <ul className="space-y-2 text-sm">
+      <ul ref={listMotion} className="space-y-2 text-sm">
         {dependencies.map(({ dependsOnTaskId, dependsOnTask }) => (
           <li key={dependsOnTaskId} className="flex items-center justify-between gap-3">
             <span className="min-w-0 break-words">
