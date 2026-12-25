@@ -16,7 +16,7 @@ export function ForgotPasswordForm() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {send.isSuccess ? (
         <p role="status" className="text-sm">
           If there is an account for {send.variables}, a link is on its way. It works for one hour.
