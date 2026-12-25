@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ApprovalsController } from './approvals.controller';
+import { ApprovalsService } from './approvals.service';
 import { CommentsController } from './comments.controller';
 import { CommentsService } from './comments.service';
 import { LabelsController } from './labels.controller';
@@ -15,8 +17,8 @@ import { TasksGateway } from './tasks.gateway';
 
 @Module({
   imports: [AuthModule, NotificationsModule],
-  controllers: [TasksController, CommentsController, LabelsController, RecurringTasksController],
-  providers: [EventBusService, TasksService, TaskDependencyService, TasksGateway, CommentsService, LabelsService, RecurringTasksService],
+  controllers: [TasksController, ApprovalsController, CommentsController, LabelsController, RecurringTasksController],
+  providers: [EventBusService, TasksService, TaskDependencyService, TasksGateway, ApprovalsService, CommentsService, LabelsService, RecurringTasksService],
   exports: [TasksService, TaskDependencyService, TasksGateway],
 })
 export class TasksModule {}

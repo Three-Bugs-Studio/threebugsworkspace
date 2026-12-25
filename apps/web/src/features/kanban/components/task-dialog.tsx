@@ -14,6 +14,7 @@ import {
 } from '../hooks/use-tasks';
 import { LabelChip } from './label-chip';
 import { PRIORITY_LABELS } from './task-card';
+import { TaskApproval } from './task-approval';
 import { TaskComments } from './task-comments';
 import { TaskDependencies } from './task-dependencies';
 import { TaskHistory } from './task-history';
@@ -27,23 +28,27 @@ interface TaskDialogProps {
   onClose: () => void;
 }
 
+const toFormValues = (status: TaskStatus, task?: TaskDto): TaskFormValues => ({
+  title: task?.title ?? '',
+  description: task?.description ?? '',
+  status,
+  priority: task?.priority ?? TaskPriority.MEDIUM,
+  startDate: task?.startDate ? String(task.startDate).slice(0, 10) : '',
+  dueDate: task?.dueDate ? String(task.dueDate).slice(0, 10) : '',
+  assigneeId: task?.assigneeId ?? '',
+  isInternal: task?.isInternal ?? false,
+  labelIds: task?.labels?.map(({ id }) => id) ?? [],
+});
+
 export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskDialogProps) {
   const create = useCreateTask(projectId);
   const update = useUpdateTask(projectId, task?.id ?? '');
   const save = task ? update : create;
   const remove = useDeleteTask(projectId);
-  const [initial] = useState<TaskFormValues>({
-    title: task?.title ?? '',
-    description: task?.description ?? '',
-    status,
-    priority: task?.priority ?? TaskPriority.MEDIUM,
-    startDate: task?.startDate ? String(task.startDate).slice(0, 10) : '',
-    dueDate: task?.dueDate ? String(task.dueDate).slice(0, 10) : '',
-    assigneeId: task?.assigneeId ?? '',
-    isInternal: task?.isInternal ?? false,
-    labelIds: task?.labels?.map(({ id }) => id) ?? [],
-  });
-  const [values, setValues] = useState(initial);
+  const [initial] = useState(() => toFormValues(status, task));
+  const [draft, setValues] = useState(initial);
+  // A client approves what is shown here, so it must follow the changes of the studio.
+  const values = readOnly ? toFormValues(status, task) : draft;
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const { data: people = [], error: peopleError } = useProjectPeople(projectId);
   const { data: labels = task?.labels ?? [], error: labelsError } = useLabels(!readOnly);
@@ -96,6 +101,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
       onClose={onClose}
       isWide={Boolean(task)}
     >
+      {task && <TaskApproval projectId={projectId} task={task} isClient={readOnly} />}
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={readOnly} className="space-y-4">
           <Field label="Title">

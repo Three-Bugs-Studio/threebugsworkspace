@@ -10,6 +10,7 @@ import { CreateTaskDto, UpdateTaskDto, MoveTaskDto } from './dto';
 import { LABEL_FIELDS } from './labels.service';
 import { recordTaskChanges } from './task-activity';
 import {
+  ApprovalStatus,
   NotificationType,
   TaskStatus,
   TaskPriority,
@@ -233,7 +234,22 @@ export class TasksService {
       Object.assign(data, statusTimes(data.status as TaskStatus, existing.startedAt));
     }
 
+    const isReworded =
+      (data.title !== undefined && data.title !== existing.title) ||
+      (data.description !== undefined && (data.description || null) !== (existing.description || null));
+    // An approval counts only for the text that the client saw, and a client cannot answer about a hidden task.
+    const endedApprovals = [
+      ...(isReworded ? [ApprovalStatus.APPROVED] : []),
+      ...(data.isInternal ? [ApprovalStatus.REQUESTED] : []),
+    ];
+
     const task = await this.prisma.$transaction(async (tx) => {
+      if (endedApprovals.length > 0) {
+        await tx.task.updateMany({
+          where: { id: taskId, approval: { in: endedApprovals } },
+          data: { approval: null },
+        });
+      }
       const updated = await tx.task.update({ where: { id: taskId }, data, include: taskInclude() });
       await recordTaskChanges(tx, existing, updated as unknown as TaskDto, userId);
       return updated as unknown as TaskDto;

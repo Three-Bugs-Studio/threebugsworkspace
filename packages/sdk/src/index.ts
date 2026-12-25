@@ -10,6 +10,7 @@ import type {
   SsoInput,
   AnalyticsDto,
   AnalyticsFilter,
+  AnswerApprovalInput,
   ChatMessageDto,
   ChatPageDto,
   ChatRoomDto,
@@ -196,6 +197,15 @@ export class ThreeBugsClient {
     people: (projectId: string) => this.request<ProjectPersonDto[]>(`/projects/${projectId}/people`),
     activity: (projectId: string, id: string) =>
       this.request<TaskActivityDto[]>(`/projects/${projectId}/tasks/${id}/activity`),
+  };
+
+  public approvals = {
+    request: (projectId: string, id: string) =>
+      this.request<void>(`/projects/${projectId}/tasks/${id}/approval-request`, 'POST'),
+    withdraw: (projectId: string, id: string) =>
+      this.request<void>(`/projects/${projectId}/tasks/${id}/approval-request`, 'DELETE'),
+    answer: (projectId: string, id: string, data: AnswerApprovalInput) =>
+      this.request<void>(`/projects/${projectId}/tasks/${id}/approval`, 'POST', data),
   };
 
   /** The task waits until the other one is done. */

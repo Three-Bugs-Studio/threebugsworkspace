@@ -564,6 +564,63 @@ describe('API', () => {
       await update(open, { isInternal: false });
     });
 
+    it('lets only the client approve, and only the text they saw', async () => {
+      const id = await newTask({ title: 'Homepage', description: 'Blue' });
+      const path = `${tasks}/${id}`;
+      const ask = (as = member) => call('POST', `${path}/approval-request`, { as });
+      const see = async () => (await call('GET', tasks, { as: client })).body.find((task: { id: string }) => task.id === id);
+      const answer = (body: object, as = client) => call('POST', `${path}/approval`, { as, body });
+
+      expect((await call('POST', `${tasks}/${internal}/approval-request`, { as: owner })).status).toBe(400);
+      expect((await call('POST', `/projects/${projectId}/tasks/${taskId}/approval-request`, { as: alice })).status).toBe(400);
+      expect((await ask(alice)).status).toBe(404);
+      expect((await ask(client)).status).toBe(403);
+      expect((await answer({ approved: true, updatedAt: (await see()).updatedAt })).status).toBe(409);
+      expect((await ask()).status).toBe(204);
+      expect((await ask()).status).toBe(409);
+      expect((await notifications(client)).data[0]).toMatchObject({ type: 'APPROVAL_REQUESTED', title: 'Homepage' });
+      for (let i = 0; i < 40 && !mails.some((mail) => mail.includes('asks you to approve')); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(mails.some((mail) => mail.includes('asks you to approve') && mail.includes(`?task=${id}`))).toBe(true);
+
+      const old = (await see()).updatedAt;
+      await update(id, { description: 'Red' });
+      expect((await answer({ approved: true, updatedAt: old })).status).toBe(409);
+      const { updatedAt } = await see();
+      expect((await answer({ approved: true, updatedAt }, owner)).status).toBe(403);
+      expect((await answer({ approved: false, updatedAt })).status).toBe(400);
+      expect((await answer({ approved: false, comment: 'Darker, please', updatedAt })).status).toBe(204);
+      expect((await call('GET', `${path}/comments`, { as: owner })).body[0].body).toBe('Darker, please');
+      // The person who asked and the person who made the task are both told.
+      expect((await notifications(member)).data[0].type).toBe('CHANGES_REQUESTED');
+      expect((await notifications(owner)).data[0].type).toBe('CHANGES_REQUESTED');
+
+      expect((await ask()).status).toBe(204);
+      const body = { approved: true, updatedAt: (await see()).updatedAt };
+      const answers = await Promise.all([answer(body), answer(body)]);
+      expect(answers.map(({ status }) => status).sort()).toEqual([204, 409]);
+      await update(id, { priority: 'HIGH', title: 'Homepage' });
+      expect((await see()).approval).toBe('APPROVED');
+      await update(id, { title: 'Homepage and footer' });
+      expect((await see()).approval).toBeNull();
+
+      expect((await ask()).status).toBe(204);
+      expect((await call('DELETE', `${path}/approval-request`, { as: member })).status).toBe(204);
+      expect((await see()).approval).toBeNull();
+      expect((await ask()).status).toBe(204);
+      expect((await update(id, { isInternal: true })).body.approval).toBeNull();
+      await update(id, { isInternal: false });
+
+      const { body: history } = await call('GET', `${path}/activity`, { as: client });
+      expect(history.find(({ to }: { to: string }) => to === 'APPROVED')).toMatchObject({
+        field: 'approval',
+        from: 'REQUESTED',
+        actor: { name: 'Clio' },
+      });
+      expect((await call('DELETE', path, { as: owner })).status).toBe(200);
+    });
+
     it('keeps the tasks when a label is deleted', async () => {
       const label = await call('POST', '/labels', { as: member, body: { name: 'Design', color: '#ff6a00' } });
       expect(label.status).toBe(201);

@@ -280,6 +280,9 @@ export enum NotificationType {
   TICKET_OPENED = 'TICKET_OPENED',
   TICKET_UPDATED = 'TICKET_UPDATED',
   IDEA_UPDATED = 'IDEA_UPDATED',
+  APPROVAL_REQUESTED = 'APPROVAL_REQUESTED',
+  APPROVAL_GIVEN = 'APPROVAL_GIVEN',
+  CHANGES_REQUESTED = 'CHANGES_REQUESTED',
 }
 
 export interface NotificationDto {
@@ -481,6 +484,21 @@ export interface TaskDependencyDto {
   createdAt: Date;
 }
 
+/** What the client said about a task. */
+export enum ApprovalStatus {
+  REQUESTED = 'REQUESTED',
+  APPROVED = 'APPROVED',
+  CHANGES_REQUESTED = 'CHANGES_REQUESTED',
+}
+
+export interface AnswerApprovalInput {
+  approved: boolean;
+  /** What to change. Needed when it is not approved. */
+  comment?: string;
+  /** Of the task that the client saw, so that nobody approves a text that has changed since. */
+  updatedAt: string;
+}
+
 export interface TaskDto extends BaseEntity {
   /** Counts up in each project. Commits mention it as TASK-12. */
   number: number;
@@ -496,6 +514,8 @@ export interface TaskDto extends BaseEntity {
   assignee?: PersonDto | null;
   /** Hidden from clients. */
   isInternal: boolean;
+  /** Empty when nobody asked the client. */
+  approval?: ApprovalStatus | null;
   labels?: LabelDto[];
   creatorId: string;
   startDate?: Date | null;

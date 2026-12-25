@@ -15,6 +15,9 @@ const EMAIL_TEXT: Record<NotificationType, string> = {
   [NotificationType.TICKET_OPENED]: 'opened the ticket',
   [NotificationType.TICKET_UPDATED]: 'updated the ticket',
   [NotificationType.IDEA_UPDATED]: 'updated the idea',
+  [NotificationType.APPROVAL_REQUESTED]: 'asks you to approve',
+  [NotificationType.APPROVAL_GIVEN]: 'approved',
+  [NotificationType.CHANGES_REQUESTED]: 'asked for changes to',
 };
 
 type Subject = { taskId: string } | { ticketId: string } | { ideaId: string };

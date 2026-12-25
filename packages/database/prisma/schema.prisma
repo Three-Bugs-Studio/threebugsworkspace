@@ -50,6 +50,13 @@ enum TaskStatus {
   DONE
 }
 
+/// What the client said about a task. Empty: nobody asked them.
+enum ApprovalStatus {
+  REQUESTED
+  APPROVED
+  CHANGES_REQUESTED
+}
+
 enum TaskPriority {
   LOW
   MEDIUM
@@ -142,8 +149,8 @@ model User {
   timezone             String?
   /// Kinds that do not show up in the bell. Stored as "off", so that a new kind starts switched on.
   mutedNotifications   NotificationType[] @default([])
-  /// Kinds that are also sent by email. Answers to a ticket are, because clients rarely have the app open.
-  emailNotifications   NotificationType[] @default([TICKET_UPDATED])
+  /// Kinds that are also sent by email. What waits for a client is, because they rarely have the app open.
+  emailNotifications   NotificationType[] @default([TICKET_UPDATED, APPROVAL_REQUESTED])
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
@@ -299,6 +306,8 @@ model Task {
   assignee       User?            @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
   /// Hidden from clients.
   isInternal     Boolean          @default(false)
+  /// Who asked and answered, and when, is in the activities.
+  approval       ApprovalStatus?
   creatorId      String
   /// The plan: days on the timeline.
   startDate      DateTime?
@@ -467,6 +476,9 @@ enum NotificationType {
   TICKET_OPENED
   TICKET_UPDATED
   IDEA_UPDATED
+  APPROVAL_REQUESTED
+  APPROVAL_GIVEN
+  CHANGES_REQUESTED
 }
 
 model Notification {

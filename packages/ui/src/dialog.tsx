@@ -20,8 +20,8 @@ export function Dialog({ title, onClose, isWide, children }: DialogProps) {
   React.useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
-    // The close button comes first, but people open a form to fill it in.
-    dialog?.querySelector<HTMLElement>('form :is(input, textarea, select):enabled')?.focus();
+    // The close button comes first, but people open a form to fill it in. Not a later form, which would scroll past the start.
+    dialog?.querySelector('form')?.querySelector<HTMLElement>(':is(input, textarea, select):enabled')?.focus();
     return () => dialog?.close();
   }, []);
 

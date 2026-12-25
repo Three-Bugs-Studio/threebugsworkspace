@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { NotificationType, ProfileDto } from '@threebugs/types';
+import { NotificationType, ProfileDto, UserRole } from '@threebugs/types';
 import { checkboxStyles, ErrorMessage } from '@threebugs/ui';
 import { useCanManagePeople } from '@/features/auth';
 import { useUpdateProfile } from '../hooks/use-settings';
@@ -14,7 +14,13 @@ const LABELS: Record<NotificationType, string> = {
   [NotificationType.TICKET_OPENED]: 'A client opens a ticket',
   [NotificationType.TICKET_UPDATED]: 'My ticket is answered or changed',
   [NotificationType.IDEA_UPDATED]: 'An idea I voted for moves on',
+  [NotificationType.APPROVAL_REQUESTED]: 'The studio asks for my approval',
+  [NotificationType.APPROVAL_GIVEN]: 'A client approves a task',
+  [NotificationType.CHANGES_REQUESTED]: 'A client asks for changes',
 };
+
+const CLIENT_ONLY = [NotificationType.APPROVAL_REQUESTED];
+const TEAM_ONLY = [NotificationType.APPROVAL_GIVEN, NotificationType.CHANGES_REQUESTED];
 
 const toggle = (list: NotificationType[], type: NotificationType) =>
   list.includes(type) ? list.filter((other) => other !== type) : [...list, type];
@@ -24,7 +30,9 @@ export function NotificationSection({ me }: { me: ProfileDto }) {
   const canManageStudio = useCanManagePeople();
   // Only owners and admins are told about new tickets.
   const types = (Object.keys(LABELS) as NotificationType[]).filter(
-    (type) => type !== NotificationType.TICKET_OPENED || canManageStudio,
+    (type) =>
+      (type !== NotificationType.TICKET_OPENED || canManageStudio) &&
+      !(me.role === UserRole.CLIENT ? TEAM_ONLY : CLIENT_ONLY).includes(type),
   );
 
   return (

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { TaskActivityDto, TaskPriority } from '@threebugs/types';
+import { ApprovalStatus, TaskActivityDto, TaskPriority } from '@threebugs/types';
 import { ErrorMessage } from '@threebugs/ui';
 import { useFormats } from '@/features/auth';
 import { COLUMNS } from '../columns';
@@ -12,6 +12,12 @@ const FIELD_LABELS: Record<string, string> = { startDate: 'start date', dueDate:
 
 /** From GitHub, Vercel and Netlify. */
 const EXTERNAL = ['commit', 'issue', 'pull request', 'deployment'];
+
+const APPROVAL_TEXTS: Record<string, string> = {
+  [ApprovalStatus.REQUESTED]: 'asked the client to approve this',
+  [ApprovalStatus.APPROVED]: 'approved this',
+  [ApprovalStatus.CHANGES_REQUESTED]: 'asked for changes',
+};
 
 const describeValue = (field: string, value?: string | null) => {
   if (!value) return 'nothing';
@@ -24,6 +30,10 @@ const describe = ({ field, from, to }: TaskActivityDto) => {
   if (field === 'created') return 'created the task';
   if (field === 'description') return 'changed the description';
   if (field === 'note') return to;
+  if (field === 'approval') {
+    if (to) return APPROVAL_TEXTS[to];
+    return from === ApprovalStatus.APPROVED ? 'removed the approval' : 'took back the approval request';
+  }
   return `changed the ${FIELD_LABELS[field] ?? field} from ${describeValue(field, from)} to ${describeValue(field, to)}`;
 };
 
