@@ -39,7 +39,7 @@ It is open source, and you can host it yourself.
 | **Reports** | Analytics, and an audit log that can be exported |
 | **Integrations** | GitHub, Slack, and deployments from Vercel and Netlify |
 | **Login** | Email and password, Google, GitHub, and company login (SAML) |
-| **Billing** | Optional: charge studios per seat with Stripe |
+| **Billing** | Optional: paid plans for studios with Paddle. The free plan has 3 open projects |
 
 ### Who can do what
 
@@ -109,7 +109,7 @@ Only the database address and `JWT_SECRET` are required. The other parts are opt
 | Login with GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL` |
 | Real emails | `SMTP_URL`, `MAIL_FROM` |
 | Pictures in tickets | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` (Cloudflare R2) |
-| Billing | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` (all three or none) |
+| Billing | `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_PRICE_STARTER`, `PADDLE_PRICE_PRO`, `PADDLE_PRICE_UNLIMITED` (all five or none), and `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN` when you build the website |
 
 GitHub repositories, Slack, deployments and company login are connected inside the app. The full list of settings is in [`packages/config/src/index.ts`](packages/config/src/index.ts).
 
