@@ -621,6 +621,61 @@ describe('API', () => {
       expect((await call('DELETE', path, { as: owner })).status).toBe(200);
     });
 
+    it('shows on the dashboard what waits for each person', async () => {
+      const dashboard = async (as: Session) => (await call('GET', '/dashboard', { as })).body;
+      const titles = async (as: Session) => (await dashboard(as)).waiting.map(({ title }: { title: string }) => title);
+      const day = (offset: number) => new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+      const fresh = await register('Dina');
+      expect(await dashboard(fresh)).toEqual({
+        waiting: [],
+        waitingTotal: 0,
+        projects: [],
+        steps: { project: false, task: false, client: false },
+      });
+
+      const ids = [
+        await newTask({ title: 'Late and mine', dueDate: day(-5), assigneeId: member.user.id }),
+        await newTask({ title: 'Late and of the owner', dueDate: day(-4), assigneeId: owner.user.id }),
+        await newTask({ title: 'Late, internal, of nobody', dueDate: day(-3), isInternal: true }),
+        await newTask({ title: 'Late but done', dueDate: day(-3), status: 'DONE' }),
+        await newTask({ title: 'Due later', dueDate: day(5) }),
+      ];
+      const design = await newTask({ title: 'Design', status: 'DONE', dueDate: day(-2) });
+      ids.push(design);
+      expect((await call('POST', `${tasks}/${design}/approval-request`, { as: owner })).status).toBe(204);
+
+      expect(await titles(owner)).toEqual(['Late and mine', 'Late and of the owner', 'Late, internal, of nobody']);
+      expect(await titles(member)).toEqual(['Late and mine', 'Late, internal, of nobody']);
+      expect(await titles(client)).toEqual(['Design']);
+      expect((await dashboard(client)).waiting[0].isLate).toBe(false);
+      expect(await titles(alice)).not.toContain('Design');
+
+      const { updatedAt } = (await call('GET', tasks, { as: client })).body.find(({ id }: { id: string }) => id === design);
+      const answer = { approved: false, comment: 'Bigger, please', updatedAt };
+      expect((await call('POST', `${tasks}/${design}/approval`, { as: client, body: answer })).status).toBe(204);
+      expect(await titles(client)).toEqual([]);
+      expect(await titles(member)).toEqual(['Design', 'Late and mine', 'Late, internal, of nobody']);
+
+      const seen = await dashboard(client);
+      expect(seen.steps).toBeNull();
+      expect((await dashboard(member)).steps).toBeNull();
+      expect((await dashboard(owner)).steps).toEqual({ project: true, task: true, client: true });
+      const { progress } = (await dashboard(owner)).projects[0];
+      expect(progress).toMatchObject({ done: 2, late: 3 });
+      expect(progress.nextDueDate.slice(0, 10)).toBe(day(5));
+      // Clients must not learn from the numbers that there are internal tasks.
+      expect(seen.projects[0].progress).toMatchObject({ late: 2, total: (await call('GET', tasks, { as: client })).body.length });
+      expect(JSON.stringify(seen)).not.toContain('internal');
+      expect(seen.projects[0]).not.toHaveProperty('lastTaskNumber');
+
+      const newer = await call('POST', '/projects', { as: owner, body: { name: `Finished ${run}` } });
+      await call('PATCH', `/projects/${newer.body.id}`, { as: owner, body: { status: 'COMPLETED' } });
+      expect((await dashboard(owner)).projects.map(({ status }: { status: string }) => status)).toEqual(['ACTIVE', 'COMPLETED']);
+
+      for (const id of ids) expect((await call('DELETE', `${tasks}/${id}`, { as: owner })).status).toBe(200);
+    });
+
     it('keeps the tasks when a label is deleted', async () => {
       const label = await call('POST', '/labels', { as: member, body: { name: 'Design', color: '#ff6a00' } });
       expect(label.status).toBe(201);
