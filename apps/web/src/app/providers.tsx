@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ThemeProvider } from 'next-themes';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@threebugs/sdk';
+import { ConfirmHost, Toaster } from '@threebugs/ui';
 
 function createQueryClient() {
   // When any call finds the session ended, check the profile again: the app frame then opens the login page.
@@ -33,6 +34,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark">
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <ConfirmHost />
+      <Toaster />
     </ThemeProvider>
   );
 }
