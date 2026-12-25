@@ -30,8 +30,8 @@ export function ConfirmEmailForm({ token }: { token: string }) {
   return (
     <div className="space-y-4">
       <ErrorMessage error={confirm.error} />
-      <Button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate()} className="w-full">
-        {confirm.isPending ? 'Saving…' : 'Use this address'}
+      <Button type="button" isLoading={confirm.isPending} onClick={() => confirm.mutate()} className="w-full">
+        Use this address
       </Button>
     </div>
   );
