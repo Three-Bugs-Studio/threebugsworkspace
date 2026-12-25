@@ -4,7 +4,7 @@ import React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ProjectDto, ProjectStatus } from '@threebugs/types';
-import { Button, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
+import { Button, Dialog, ErrorMessage, Field, inputStyles, toast } from '@threebugs/ui';
 import { projectSchema, ProjectSchemaInput } from '../schemas/project.schema';
 import { useSaveProject } from '../hooks/use-projects';
 import { STATUS_LABELS } from './status-badge';
@@ -35,6 +35,7 @@ export function ProjectDialog({ project, onClose, onSaved }: ProjectDialogProps)
     save.mutate(data, {
       onSuccess: (saved) => {
         onClose();
+        toast(project ? 'Project saved' : 'Project created');
         onSaved?.(saved);
       },
     });
@@ -65,8 +66,8 @@ export function ProjectDialog({ project, onClose, onSaved }: ProjectDialogProps)
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save'}
+          <Button type="submit" isLoading={save.isPending}>
+            Save
           </Button>
         </div>
       </form>
