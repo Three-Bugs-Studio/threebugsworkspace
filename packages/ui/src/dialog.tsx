@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { buttonStyles, cn } from './button';
+import { confirm } from './confirm';
 import { canMove } from './motion';
 
 interface DialogProps {
@@ -14,10 +15,19 @@ interface DialogProps {
   children: React.ReactNode;
 }
 
+type FormField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+const valueOf = (field: FormField) => (field.type === 'checkbox' ? (field as HTMLInputElement).checked : field.value);
+
+/** For a button inside a dialog. Asks first when something typed is not saved, like the X and Escape do. */
+export const closeDialog = (event: React.MouseEvent<HTMLElement>) =>
+  event.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+
 /** Open while mounted. The native element keeps focus inside and returns it on close. */
 export function Dialog({ title, description, onClose, isWide, children }: DialogProps) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const content = React.useRef<HTMLDivElement>(null);
+  // What each field held before the person changed it.
+  const before = React.useRef(new Map<FormField, string | boolean>());
   const titleId = React.useId();
   const descriptionId = React.useId();
 
@@ -55,15 +65,42 @@ export function Dialog({ title, description, onClose, isWide, children }: Dialog
     };
   }, []);
 
+  const handleFocus = ({ target }: React.FocusEvent) => {
+    // A color is quick to choose again.
+    if (target.matches('input:not([type=color]), textarea, select') && !before.current.has(target as FormField)) {
+      before.current.set(target as FormField, valueOf(target as FormField));
+    }
+  };
+  // A field that stays in the page after it was saved names the saved value in data-saved.
+  const isUnsaved = () =>
+    [...before.current].some(
+      ([field, value]) => field.isConnected && valueOf(field) !== (field.dataset.saved ?? value),
+    );
+  const handleCancel = async (event: React.SyntheticEvent) => {
+    event.preventDefault();
+    if (
+      isUnsaved() &&
+      !(await confirm({
+        title: 'Discard your changes?',
+        text: 'What you entered is not saved yet.',
+        action: 'Discard',
+        cancel: 'Keep editing',
+      }))
+    ) {
+      // A browser may close a dialog on the second Escape in a row, whatever the page says.
+      if (ref.current?.isConnected && !ref.current.open) ref.current.showModal();
+      return;
+    }
+    onClose();
+  };
+
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+      onFocus={handleFocus}
+      onCancel={handleCancel}
       className={cn(
         'dialog m-auto w-[calc(100%-1rem)] max-w-lg overflow-hidden rounded-xl border border-line bg-bg-card text-text-light shadow-2xl backdrop:bg-black/70 sm:w-[calc(100%-2rem)]',
         isWide && 'max-w-3xl',
@@ -77,7 +114,7 @@ export function Dialog({ title, description, onClose, isWide, children }: Dialog
           <button
             type="button"
             aria-label="Close"
-            onClick={onClose}
+            onClick={closeDialog}
             className={cn(buttonStyles('ghost', 'sm'), 'w-10 px-0 sm:w-9')}
           >
             <svg
