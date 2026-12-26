@@ -1,12 +1,13 @@
 import React from 'react';
-import { DiamondIcon, GithubLogoIcon, TriangleIcon } from '@phosphor-icons/react/ssr';
+import { GithubLogo, NetlifyLogo, SlackLogo, VercelLogo } from '@/components/service-logos';
 import { IconCard } from './icon-card';
 import { SectionLabel } from './section-label';
 
 const CONNECTIONS = [
-  { icon: GithubLogoIcon, title: 'GitHub', text: 'Commits and pull requests appear in the task they belong to. A fix can finish its task.' },
-  { icon: TriangleIcon, title: 'Vercel', text: 'The task shows when its work is building, online or failed.' },
-  { icon: DiamondIcon, title: 'Netlify', text: 'The same for Netlify. Nobody has to ask if it is live yet.' },
+  { icon: GithubLogo, title: 'GitHub', text: 'Commits and pull requests appear in the task they belong to. A fix can finish its task.' },
+  { icon: VercelLogo, title: 'Vercel', text: 'The task shows when its work is building, online or failed.' },
+  { icon: NetlifyLogo, title: 'Netlify', text: 'The same for Netlify. Nobody has to ask if it is live yet.' },
+  { icon: SlackLogo, title: 'Slack', text: 'New tasks and completed projects show up in your channel. On every paid plan.' },
 ];
 
 export function LandingConnections() {
@@ -19,9 +20,9 @@ export function LandingConnections() {
           <span className="block text-zinc-400">your team already uses.</span>
         </h2>
         <p className="mt-5 max-w-md text-balance text-center leading-relaxed text-text-muted">
-          Connect a project once. After that, the board keeps up by itself.
+          Connect once. After that, the updates come by themselves.
         </p>
-        <ul className="mt-12 grid w-full gap-4 md:grid-cols-3">
+        <ul className="mt-12 grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {CONNECTIONS.map((connection) => (
             <IconCard key={connection.title} {...connection} />
           ))}
