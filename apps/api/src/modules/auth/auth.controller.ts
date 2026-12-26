@@ -33,7 +33,7 @@ import {
 } from './dto';
 import { Public, CurrentUser, ThrottleAuth } from './decorators';
 import { AuthTokenResult } from './types';
-import { SkipAudit } from '../audit/skip-audit.decorator';
+import { SkipAudit } from '../audit';
 
 @ApiTags('Auth & Security')
 @Controller('auth')
@@ -58,6 +58,8 @@ export class AuthController {
     return { accessToken: result.accessToken, user: result.user };
   }
 
+  // The service writes the entry, together with the ones of the other ways to log in.
+  @SkipAudit()
   @Public()
   @ThrottleAuth()
   @Post('login')
@@ -66,9 +68,10 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Login successful' })
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Omit<AuthTokenResult, 'refreshToken'>> {
-    const result = await this.authService.login(dto);
+    const result = await this.authService.login(dto, req);
     setAuthCookies(res, result);
     return { accessToken: result.accessToken, user: result.user };
   }
@@ -212,7 +215,7 @@ export class AuthController {
     @Req() req: Request & { user?: any },
     @Res() res: Response,
   ) {
-    const result = await this.authService.validateOAuthUser(req.user);
+    const result = await this.authService.loginWithProvider(req.user, 'Google', req);
     setAuthCookies(res, result);
     return res.redirect(`${env.FRONTEND_URL}/dashboard`);
   }
@@ -233,7 +236,7 @@ export class AuthController {
     @Req() req: Request & { user?: any },
     @Res() res: Response,
   ) {
-    const result = await this.authService.validateOAuthUser(req.user);
+    const result = await this.authService.loginWithProvider(req.user, 'GitHub', req);
     setAuthCookies(res, result);
     return res.redirect(`${env.FRONTEND_URL}/dashboard`);
   }
