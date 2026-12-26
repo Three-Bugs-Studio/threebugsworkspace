@@ -26,7 +26,7 @@ export function SessionsSection() {
         The normal logout ends only the session you are in. Lost a phone or used a shared computer? End all of them.
       </p>
       <ErrorMessage error={logout.error} />
-      <Button type="button" variant="danger" isLoading={logout.isPending} onClick={handleLogout}>
+      <Button type="button" variant="danger" data-leaves-page isLoading={logout.isPending} onClick={handleLogout}>
         Log out everywhere
       </Button>
     </Section>
