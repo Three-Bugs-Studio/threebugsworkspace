@@ -17,6 +17,7 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { AuthTokenResult } from '../auth/types';
 import { CreateInvitationDto, AcceptInvitationDto } from './dto';
+import { assertMayJoinTeam } from './studio-rules';
 import { assertOwnProjects, lockMembers } from './members.service';
 
 // The token is left out on purpose: only the invited mailbox may see it.
@@ -49,6 +50,7 @@ export class InvitationService {
     }
 
     const email = dto.email.toLowerCase();
+    await assertMayJoinTeam(this.prisma, organizationId, { email, role: dto.role });
     const existingMember = await this.prisma.user.findFirst({ where: { email, organizationId } });
     if (existingMember) {
       throw new ConflictException('This person is already in your studio');
@@ -193,6 +195,8 @@ export class InvitationService {
       where: { token },
       include: { organization: { include: { workspaces: true } } },
     });
+    // The owner can have changed the rule since the invitation was sent.
+    await assertMayJoinTeam(tx, organizationId, { email, role });
     // Whoever joined with one link must not raise their rights with another one.
     await tx.organizationInvitation.updateMany({
       where: { organizationId, email, status: InvitationStatus.PENDING },
