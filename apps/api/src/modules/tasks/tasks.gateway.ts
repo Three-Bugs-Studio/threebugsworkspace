@@ -102,7 +102,6 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.roomPresence.get(payload.projectId)!.set(client.id, {
       userId: user.id,
       name: user.name,
-      email: user.email,
       avatarUrl: user.avatarUrl,
       joinedAt: new Date(),
     });
