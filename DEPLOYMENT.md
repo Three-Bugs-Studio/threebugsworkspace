@@ -125,6 +125,30 @@ Preview pages that Vercel builds for pull requests cannot log in, because they a
 
 ---
 
+### When the server does not start after an update
+
+In production the server checks its settings first. A wrong one stops it, and the log names the setting, but never shows its value. Render keeps the old version running until this is fixed. Compare before you deploy:
+
+- `FRONTEND_URL`, `API_URL` and each address in `ALLOWED_ORIGINS` start with `https://` and end without a `/`.
+- `SMTP_URL` is set, and does not point to `localhost`.
+- These are set together, or not at all: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`; `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`; all five `PADDLE_` settings.
+
+### When a secret leaks
+
+Make a new one at the service, put it into Render, wait for the deployment, then delete the old one at the service. Deleting a secret from a file or a commit is not enough: whoever saw it still has it.
+
+| Secret | Where to replace it | What stops working |
+| :--- | :--- | :--- |
+| `DATABASE_URL`, `DIRECT_URL` | Neon: reset the password of the role | The API, until Render has the new address. Neon has no second password, so do both quickly. |
+| `JWT_SECRET` | Print a new one, see step 3 | Open pages renew their login by themselves. **Every studio must enter Slack and its project connections again**, because this secret also locks their stored keys. |
+| `SMTP_URL` | Resend: new API key | Nothing |
+| `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET` | Google or GitHub: new client secret | Nothing |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare: new key for the bucket | Picture links of the last hour |
+| `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` | Paddle: new key, or a new notification address | Nothing, when the old one is deleted last |
+| `API_DOCS_PASSWORD` | Choose a new one | Nothing |
+
+If somebody had `JWT_SECRET`, they could log in as anyone. If somebody had `DATABASE_URL`, they could read everything. In both cases, look at the audit log and tell the people whose data it is.
+
 ## Optional parts
 
 **Login with Google or GitHub.** The buttons are always visible, but fail until this is set up. Create an OAuth app at Google or GitHub, then add these on Render:
