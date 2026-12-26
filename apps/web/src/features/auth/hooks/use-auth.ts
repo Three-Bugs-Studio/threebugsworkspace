@@ -53,6 +53,16 @@ export function useRegister() {
   return useMutation({ mutationFn: api.auth.register, onSuccess: useStartSession() });
 }
 
+/** For people who are in no studio, such as after a studio removed them. */
+export function useStartStudio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.auth.startStudio,
+    // The person stays on this page, so everything on it has to load again.
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+}
+
 export function useLogout(isEverywhere = false) {
   return useMutation<unknown>({
     mutationFn: isEverywhere ? api.auth.logoutEverywhere : api.auth.logout,
