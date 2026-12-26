@@ -14,6 +14,7 @@ export class CreateRecurringTaskDto implements RecurringTaskInput {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(10_000)
   description?: string;
 
   @ApiPropertyOptional({ description: 'Someone on the team' })
