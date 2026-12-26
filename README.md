@@ -162,6 +162,7 @@ The end-to-end and browser tests need a throwaway database. [DEVELOPMENT.md](DEV
 - [DEVELOPMENT.md](DEVELOPMENT.md): setup details, naming and commit rules
 - [DEPLOYMENT.md](DEPLOYMENT.md): put it online for free, step by step
 - [RECOVERY.md](RECOVERY.md): what to do when something is gone
+- [SERVICE-LEVELS.md](SERVICE-LEVELS.md): how reliable the app should be, and how to measure it
 - [SECURITY.md](SECURITY.md): report a problem, and known holes in packages
 - [ARCHITECTURE.md](ARCHITECTURE.md): the design ideas behind the system
 - [engineeringrule.md](engineeringrule.md): the code rules
