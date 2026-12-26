@@ -5,7 +5,10 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { env } from './core/env';
 import { HealthController } from './core/health.controller';
+import { JobsModule } from './core/jobs';
 import { PrismaModule } from './core/prisma/prisma.module';
+import { PrismaService } from './core/prisma/prisma.service';
+import { RateLimitStorage } from './core/rate-limit';
 import { EventBusService } from './core/event-bus/event-bus.service';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './modules/auth';
@@ -26,13 +29,15 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
     PrismaModule,
+    JobsModule,
     EventEmitterModule.forRoot(),
-    ThrottlerModule.forRoot([
-      {
-        ttl: env.THROTTLE_TTL * 1000,
-        limit: env.THROTTLE_LIMIT,
-      },
-    ]),
+    ThrottlerModule.forRootAsync({
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => ({
+        throttlers: [{ ttl: env.THROTTLE_TTL * 1000, limit: env.THROTTLE_LIMIT }],
+        storage: new RateLimitStorage(prisma),
+      }),
+    }),
     AuthModule,
     WorkspaceModule,
     ProjectsModule,

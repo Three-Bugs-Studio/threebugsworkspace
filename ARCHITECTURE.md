@@ -94,7 +94,30 @@ The system is designed as a **Modular Monolith** using **Domain-Driven Design (D
 
 ---
 
-## 5. Migration Path to Microservices
+## 5. When One Server Is Not Enough
+
+Today one server does everything. That is on purpose: it is cheap, and simple to understand.
+
+**Ready for several servers:** jobs, recurring tasks, reminders and the strict limits. They live in the database, and two servers never do the same job at the same time.
+
+**Not ready:** live updates. Rooms, and who is online, are in the memory of one server. With two, people on different servers would not see each other's changes until they reload. The general limit also counts on each server alone, which is fine.
+
+**Signs that one server is not enough**, measured over a normal working day:
+
+- The log shows answers that often take longer than a second (`ms`), while the database is fast.
+- Render shows more than 80% of memory or processor in use for a long time.
+
+**Then, in this order:**
+
+1. Take a bigger server. This needs no code, and is enough for a long time.
+2. Check the number of database connections: each server opens its own.
+3. Add the Redis adapter of Socket.IO, and move the list of who is online to Redis.
+4. Let the host send each visitor to the same server (sticky sessions), or allow only WebSockets.
+5. Start the second server, and test with two people on different ones.
+
+---
+
+## 6. Migration Path to Microservices
 
 When scaling demands independent deployment or separate team ownership, the architecture enables breaking out domains without rewrite:
 
@@ -111,7 +134,7 @@ When scaling demands independent deployment or separate team ownership, the arch
 
 ---
 
-## 6. Monorepo Project Structure
+## 7. Monorepo Project Structure
 
 ```
 apps/

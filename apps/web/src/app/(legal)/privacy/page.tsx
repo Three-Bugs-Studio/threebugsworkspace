@@ -64,6 +64,10 @@ export default function PrivacyPage() {
             and Resend (emails). They may process your data in other countries.
           </li>
           <li>
+            <strong>Sentry</strong> tells us when something breaks. It gets the error, where in our code it happened and
+            the internal number of your account, but not your name, your email address or what you wrote.
+          </li>
+          <li>
             <strong>Paddle,</strong> once paid plans open: it takes the payments and gets what it needs for that. We
             never see your full card number.
           </li>
@@ -94,7 +98,8 @@ export default function PrivacyPage() {
           for it.
         </p>
         <p>
-          Our database provider can restore deleted data for 6 hours. After that, it is gone for good.
+          We keep encrypted copies of the database for up to 14 days, in case something breaks. Deleted data stays in
+          them until they are deleted too. If we ever have to use a copy, we delete your data from it again.
         </p>
       </LegalSection>
       <LegalSection title="Your data is yours">

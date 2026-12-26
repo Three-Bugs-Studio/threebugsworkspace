@@ -133,6 +133,24 @@ In production the server checks its settings first. A wrong one stops it, and th
 - `SMTP_URL` is set, and does not point to `localhost`.
 - These are set together, or not at all: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`; `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`; all five `PADDLE_` settings.
 
+### When data is lost
+
+Less than 6 hours ago: use **Restore** in Neon. Otherwise use a copy:
+
+1. In Neon, create a **new, empty** database. Never restore over the old one, because you may still need it.
+2. Download the newest file from the bucket, and get `backup-key.txt` from your password manager.
+3. Run this in the folder of the project. It needs Docker, and changes nothing when the new database is not empty:
+
+   ```bash
+   RESTORE_DATABASE_URL='<direct address of the new database>' bash scripts/backup/restore.sh <file>.dump.age backup-key.txt
+   ```
+
+4. Delete again what people deleted since the copy. The old database, if it still opens, shows who: `SELECT "id" FROM "tb_users" WHERE "email" LIKE 'deleted-%'`. A studio that is missing in the old `tb_organizations` was deleted too.
+5. Put the new `DATABASE_URL` and `DIRECT_URL` into Render, and wait for the deployment.
+6. Delete `backup-key.txt` and the copy from your computer. Repeat the steps for the role `backup`, because a copy holds no roles.
+
+Everything that happened after the copy is gone. Tell the people whose work it was.
+
 ### When a secret leaks
 
 Make a new one at the service, put it into Render, wait for the deployment, then delete the old one at the service. Deleting a secret from a file or a commit is not enough: whoever saw it still has it.
@@ -140,7 +158,7 @@ Make a new one at the service, put it into Render, wait for the deployment, then
 | Secret | Where to replace it | What stops working |
 | :--- | :--- | :--- |
 | `DATABASE_URL`, `DIRECT_URL` | Neon: reset the password of the role | The API, until Render has the new address. Neon has no second password, so do both quickly. |
-| `JWT_SECRET` | Print a new one, see step 3 | Open pages renew their login by themselves. **Every studio must enter Slack and its project connections again**, because this secret also locks their stored keys. |
+| `JWT_SECRET` | Print a new one, see step 3 | Open pages renew their login by themselves. **Every studio must enter Slack and its project connections again**, because this secret also locks their stored keys. Emails and messages that wait for their next try are not sent any more. |
 | `SMTP_URL` | Resend: new API key | Nothing |
 | `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET` | Google or GitHub: new client secret | Nothing |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare: new key for the bucket | Picture links of the last hour |
@@ -148,6 +166,17 @@ Make a new one at the service, put it into Render, wait for the deployment, then
 | `API_DOCS_PASSWORD` | Choose a new one | Nothing |
 
 If somebody had `JWT_SECRET`, they could log in as anyone. If somebody had `DATABASE_URL`, they could read everything. In both cases, look at the audit log and tell the people whose data it is.
+
+### When a message did not arrive
+
+The server saves emails, Slack messages and comments for GitHub before it sends them, and tries again for about 15 hours. This shows what still waits or failed for good, without its content:
+
+```sql
+SELECT "kind", "tries", "nextTryAt", "failedAt", "lastError", "createdAt"
+FROM "tb_jobs" ORDER BY "createdAt" DESC;
+```
+
+Jobs disappear when they are done, or 7 days after they were created.
 
 ## Optional parts
 
@@ -163,6 +192,50 @@ If somebody had `JWT_SECRET`, they could log in as anyone. If somebody had `DATA
 **Keep the API awake.** Let a free timer service such as [cron-job.org](https://cron-job.org) open `https://api.workspace.3bstudio.me/api/v1/health` every 10 minutes, from 7:00 to midnight. This address does not use the database.
 
 Do not run it all night: Render gives 750 free hours a month for **all** your free services together, and suspends them all when the hours are used up. While the API is awake, it also looks for recurring tasks every 15 minutes, which uses compute hours of Neon. Check the usage on both sites after the first week.
+
+**Error reports.** Without this, errors are only in the log of Render, which keeps them for a short time. Create a free account at [Sentry](https://sentry.io) and two projects there, one for Node.js and one for browser JavaScript. Each has its own address, called DSN.
+
+1. On Render, add `SENTRY_DSN` with the address of the Node.js project.
+2. On Vercel, add `NEXT_PUBLIC_SENTRY_DSN` with the address of the browser project, and deploy again. This address is public.
+3. Keep the emails for new problems switched on in Sentry.
+
+Reports hold no content, cookies or email addresses. When a visitor tells you the number from an error message, search for `requestId` in Sentry or in the log.
+
+**A copy of the database every night.** Neon can only go back 6 hours on the free plan. [`backup.yml`](.github/workflows/backup.yml) makes an encrypted copy, restores it into an empty database, compares every table, and stores it. It does nothing until you set it up:
+
+1. **Key:** install [age](https://github.com/FiloSottile/age) and run `age-keygen -o backup-key.txt`. Keep this file in your password manager and nowhere else. **Without it, nobody can open the copies.** The line with `public key` is not secret.
+2. **Neon:** create a role that can only read. Run this in the SQL editor with your own long password, and never save it in a file:
+
+   ```sql
+   CREATE ROLE backup LOGIN PASSWORD '...';
+   GRANT USAGE ON SCHEMA public TO backup;
+   GRANT SELECT ON ALL TABLES IN SCHEMA public TO backup;
+   GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup;
+   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO backup;
+   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO backup;
+   ```
+
+   Run it as the role that applies the migrations, otherwise new tables stay closed and the copy fails.
+3. **Cloudflare:** create a second R2 bucket only for the copies. Keep it **private**, and add a lifecycle rule that deletes files after 14 days. Create a key that may only read and write this bucket.
+4. **GitHub > Settings > Environments:** create `backup`, and allow only the branch `main`. Add there:
+
+   | Kind | Name | Value |
+   | :--- | :--- | :--- |
+   | Secret | `BACKUP_DATABASE_URL` | The direct address of Neon, with the role `backup` |
+   | Secret | `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | From step 3 |
+   | Variable | `BACKUP_PUBLIC_KEY` | Starts with `age1` |
+   | Variable | `BACKUP_R2_ENDPOINT` | `https://<account id>.r2.cloudflarestorage.com` |
+   | Variable | `BACKUP_R2_BUCKET` | The name of the bucket |
+
+5. **Actions > Backup > Run workflow:** try it once, and look for the file in the bucket.
+
+GitHub sends an email when it fails. It also stops nightly workflows of public repositories after 60 days without a change, and tells you by email. Then switch it on again on the same page.
+
+**A copy by hand,** for example before a migration. It needs Docker, and the file lands in the folder `backups`:
+
+```bash
+BACKUP_DATABASE_URL='<direct address>' BACKUP_PUBLIC_KEY='age1...' bash scripts/backup/run.sh
+```
 
 **Pictures in tickets.** Create an R2 bucket at Cloudflare and keep it **private**. Create a key that may only read and write that bucket. Then add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET_NAME` on Render. Tickets work without pictures until then.
 
@@ -195,7 +268,7 @@ When a payment fails, the studio keeps its plan while Paddle tries again. When P
 ## Limits of the free plans
 
 - **The API sleeps** after 15 minutes without visitors, and needs about a minute to wake up. The first page then loads slowly. "Keep the API awake" above avoids this during the day.
-- **Recurring tasks** are not created while the API sleeps. It checks for them when it wakes up.
+- **Recurring tasks, reminders and messages that wait for another try** also wait while the API sleeps. It looks for them when it wakes up.
 - **Anyone who finds the address can sign up.** They get their own empty studio and cannot see yours.
 
 ## When to start paying

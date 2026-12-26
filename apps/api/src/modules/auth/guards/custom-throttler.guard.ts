@@ -3,7 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { Request } from 'express';
 import { env } from '../../../core/env';
-import { IS_PUBLIC_KEY } from '../decorators';
+import { SHARED } from '../../../core/rate-limit';
+import { IS_PUBLIC_KEY, IS_STRICT_KEY } from '../decorators';
 import { readAccessToken } from '../strategies/jwt.strategy';
 import { JwtPayload } from '../types';
 
@@ -22,6 +23,12 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
       return `user-${userId}`;
     }
     return ((env.CLIENT_IP_HEADER && req.headers[env.CLIENT_IP_HEADER]) || req.ip) as string;
+  }
+
+  /** Says where to count: the strict limits belong to all servers together. */
+  protected generateKey(context: ExecutionContext, tracker: string, name: string): string {
+    const key = super.generateKey(context, tracker, name);
+    return this.reflector.get<boolean>(IS_STRICT_KEY, context.getHandler()) ? `${SHARED}${key}` : key;
   }
 
   /** This runs before the login check, so the signature is checked here. */

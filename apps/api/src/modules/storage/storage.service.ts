@@ -3,7 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
+import { Prisma } from '@threebugs/database';
+import { JobsService } from '../../core/jobs';
 import { PrismaService } from '../../core/prisma/prisma.service';
+
+const DELETE_FILE = 'delete-file';
 
 /** Keeps the pictures of tickets in Cloudflare R2. */
 @Injectable()
@@ -15,7 +19,9 @@ export class StorageService {
   constructor(
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly jobs: JobsService,
   ) {
+    jobs.define<string>(DELETE_FILE, (fileKey) => this.deleteFile(fileKey));
     const accountId = this.configService.get<string>('R2_ACCOUNT_ID', 'placeholder_account');
     const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID', 'placeholder_key');
     const secretAccessKey = this.configService.get<string>('R2_SECRET_ACCESS_KEY', 'placeholder_secret');
@@ -65,15 +71,13 @@ export class StorageService {
     });
   }
 
-  /** One that fails stays in the storage, and the log names it. */
-  async deleteFiles(fileKeys: string[]): Promise<void> {
-    for (const fileKey of fileKeys) {
-      try {
-        await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucketName, Key: fileKey }));
-      } catch (err: any) {
-        this.logger.error(`Delete ${fileKey} by hand, because it failed: ${err.message}`);
-      }
-    }
+  /** The files go after the change is saved, one job for each. */
+  async saveForDeletion(db: Prisma.TransactionClient, fileKeys: string[]): Promise<void> {
+    await this.jobs.save(db, DELETE_FILE, fileKeys);
+  }
+
+  private async deleteFile(fileKey: string): Promise<void> {
+    await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucketName, Key: fileKey }));
   }
 
   /** A link that opens the file for an hour. Whoever asks must already have checked that the person may see it. */

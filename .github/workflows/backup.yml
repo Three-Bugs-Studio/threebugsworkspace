@@ -1,0 +1,57 @@
+name: Backup
+
+# Copies the database every night and proves that the copy can be restored. DEPLOYMENT.md says how to switch it on.
+on:
+  schedule:
+    # 2:17 in Vietnam. GitHub is often late at full hours.
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: backup
+
+jobs:
+  backup:
+    # Forks have no database.
+    if: github.repository == 'Three-Bugs-Studio/threebugsworkspace'
+    runs-on: ubuntu-latest
+    # Holds the secrets. Only the main branch may use it.
+    environment: backup
+    timeout-minutes: 30
+
+    steps:
+      - name: Look for the settings
+        id: settings
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ]; then
+            echo '::warning::There is no backup, because it is not switched on. See DEPLOYMENT.md.'
+          else
+            echo 'exist=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout Code
+        if: steps.settings.outputs.exist
+        uses: actions/checkout@v4
+
+      - name: Copy, restore and compare
+        if: steps.settings.outputs.exist
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
+        run: bash scripts/backup/run.sh
+
+      # Never as a file of the workflow: in a public repository, anyone could download it.
+      - name: Store the encrypted copy
+        if: steps.settings.outputs.exist
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          R2_ENDPOINT: ${{ vars.BACKUP_R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.BACKUP_R2_BUCKET }}
+        run: aws s3 cp backups "s3://$R2_BUCKET/" --recursive --exclude '*' --include '*.dump.age' --endpoint-url "$R2_ENDPOINT" --only-show-errors

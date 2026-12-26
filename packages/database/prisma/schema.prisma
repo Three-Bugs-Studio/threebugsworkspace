@@ -733,3 +733,32 @@ model GithubLink {
   @@index([projectId, number])
   @@map("tb_github_links")
 }
+
+/// Work that must not get lost, such as an email. A row is deleted when its work is done.
+model Job {
+  id        String    @id @default(uuid())
+  kind      String
+  /// Encrypted, because the link for a new password can be in it.
+  content   String
+  /// Which secret encrypted it. A server with another one leaves the job alone.
+  keyId     String
+  tries     Int       @default(0)
+  nextTryAt DateTime
+  /// Set after the last try.
+  failedAt  DateTime?
+  lastError String?
+  createdAt DateTime  @default(now())
+
+  @@index([nextTryAt])
+  @@map("tb_jobs")
+}
+
+/// How often a visitor tried to log in and the like. The key is a hash, and a row lives for minutes only.
+model RateLimit {
+  key     String   @id
+  hits    Int
+  resetAt DateTime
+
+  @@index([resetAt])
+  @@map("tb_rate_limits")
+}

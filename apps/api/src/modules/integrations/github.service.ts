@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { TaskStatus } from '@threebugs/types';
 import { env } from '../../core/env';
+import { isWorthAnotherTry, JobsService } from '../../core/jobs';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { decrypt } from '../../core/secret';
 import { COMMENT_CREATED } from '../tasks/comments.service';
@@ -12,6 +13,15 @@ import { ConnectedProject, TaskLogService } from './task-log.service';
 
 /** Invisible on GitHub. Marks our own comments, so that they do not come back as new ones. */
 const MARKER = '<!-- three-bugs-workspace -->';
+
+const GITHUB_COMMENT = 'github-comment';
+
+interface CommentJob {
+  projectId: string;
+  taskId: string;
+  number: number;
+  body: string;
+}
 
 interface GithubItem {
   number: number;
@@ -29,7 +39,10 @@ export class GithubService {
     private readonly tasks: TasksService,
     private readonly log: TaskLogService,
     private readonly gateway: TasksGateway,
-  ) {}
+    private readonly jobs: JobsService,
+  ) {
+    jobs.define<CommentJob>(GITHUB_COMMENT, (job, { isLast }) => this.sendComment(job, isLast));
+  }
 
   async receive(
     { repository, createdById, project }: { repository: string | null; createdById: string; project: ConnectedProject },
@@ -137,26 +150,25 @@ export class GithubService {
   async onTeamComment({ taskId, author, body }: { taskId: string; author?: string; body: string }) {
     try {
       const links = await this.prisma.githubLink.findMany({ where: { taskId } });
-      if (links.length === 0) return;
-      const { projectId } = links[0];
-      const connection = await this.prisma.projectConnection.findUnique({
-        where: { projectId_provider: { projectId, provider: 'GITHUB' } },
-        include: { project: { select: { id: true, organizationId: true } } },
-      });
-      if (!connection?.token) return;
-      for (const { number } of links) {
-        const error = await this.post(
-          `/repos/${connection.repository}/issues/${number}/comments`,
-          decrypt(connection.token),
-          { body: `**${author}** in Three Bugs Workspace:\n\n${body}\n\n${MARKER}` },
-        );
-        if (error) {
-          await this.log.add(connection.project, taskId, 'note', `A comment did not reach GitHub #${number} (${error})`);
-        }
-      }
+      const text = `**${author}** in Three Bugs Workspace:\n\n${body}\n\n${MARKER}`;
+      const jobs = links.map(({ projectId, number }) => ({ projectId, taskId, number, body: text }));
+      if (jobs.length > 0) await this.jobs.add<CommentJob>(GITHUB_COMMENT, jobs);
     } catch (err: any) {
       this.logger.error(`Comment for GitHub failed: ${err.message}`);
     }
+  }
+
+  private async sendComment({ projectId, taskId, number, body }: CommentJob, isLastTry: boolean): Promise<void> {
+    const connection = await this.prisma.projectConnection.findUnique({
+      where: { projectId_provider: { projectId, provider: 'GITHUB' } },
+      include: { project: { select: { id: true, organizationId: true } } },
+    });
+    if (!connection?.token) return;
+    const error = await this.post(`/repos/${connection.repository}/issues/${number}/comments`, decrypt(connection.token), { body });
+    if (!error) return;
+    if (isWorthAnotherTry(error) && !isLastTry) throw new Error(error);
+    // The team sees it in the history of the task.
+    await this.log.add(connection.project, taskId, 'note', `A comment did not reach GitHub #${number} (${error})`);
   }
 
   /** Returns what went wrong, if anything. */

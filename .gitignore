@@ -32,3 +32,6 @@ skills-lock.json
 .neon
 favicon_io_threebugs/
 
+
+# Copies of the database. Encrypted, but never for a public repository.
+backups/

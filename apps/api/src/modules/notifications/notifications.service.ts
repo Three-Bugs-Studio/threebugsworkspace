@@ -71,7 +71,6 @@ export class NotificationsService {
     }
   }
 
-  /** Does not wait for the mail server, so a slow one does not slow down the change. */
   private async sendEmails(type: NotificationType, to: { email: string }[], { actorId, ...about }: About) {
     const id = Object.values(about)[0];
     const [task, ticket, idea, actor] = await Promise.all([
@@ -83,11 +82,7 @@ export class NotificationsService {
     const { title, path } = describe({ task, ticket, idea });
     const subject = `${actor.name} ${EMAIL_TEXT[type]} "${title}"`;
     const text = `${subject}\n\nOpen it here:\n${env.FRONTEND_URL}${path}\n\nYou can switch these emails off in your settings:\n${env.FRONTEND_URL}/settings?tab=notifications\n`;
-    for (const { email } of to) {
-      this.mail
-        .send(email, subject, text)
-        .catch((err) => this.logger.error(`Could not email about ${JSON.stringify(about)}: ${err.message}`));
-    }
+    await this.mail.sendLater(to.map(({ email }) => email), subject, text);
   }
 
   async list(userId: string, tenant: TenantContext, cursor?: string): Promise<NotificationPageDto> {

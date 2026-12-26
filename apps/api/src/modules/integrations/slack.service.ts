@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Extra, SlackConnectionDto, TaskDto, UserRole } from '@threebugs/types';
 import { env } from '../../core/env';
+import { isWorthAnotherTry, JobsService } from '../../core/jobs';
 import { MailService } from '../../core/mail/mail.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { decrypt, encrypt } from '../../core/secret';
@@ -9,6 +10,7 @@ import { PlansService } from '../plans';
 import { PROJECT_COMPLETED } from '../projects/application/projects.service';
 import { TASK_CREATED } from '../tasks/tasks.service';
 
+const SLACK_MESSAGE = 'slack-message';
 const MAX_FAILURES = 3;
 
 /** Slack reads these three characters as commands, such as <!channel>. */
@@ -21,6 +23,11 @@ interface Message {
   path: string;
 }
 
+interface SlackJob {
+  organizationId: string;
+  message: Message;
+}
+
 /** Tells a Slack channel about new tasks and completed projects. */
 @Injectable()
 export class SlackService {
@@ -30,7 +37,10 @@ export class SlackService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly plans: PlansService,
-  ) {}
+    private readonly jobs: JobsService,
+  ) {
+    jobs.define<SlackJob>(SLACK_MESSAGE, (job, { isFirst }) => this.deliver(job, isFirst));
+  }
 
   async get(organizationId: string): Promise<{ connection: SlackConnectionDto | null }> {
     const connection = await this.prisma.slackConnection.findUnique({
@@ -95,35 +105,46 @@ export class SlackService {
     }));
   }
 
+  /** Saves the message as a job, if this studio wants it. */
   private async send(organizationId: string, build: () => Promise<Message>): Promise<void> {
     try {
       const connection = await this.prisma.slackConnection.findUnique({ where: { organizationId } });
       if (!connection?.isActive) return;
       // The connection stays saved, and works again with the next bigger plan.
       if (!(await this.plans.hasExtra(organizationId, Extra.SLACK))) return;
-      const error = await this.post(decrypt(connection.secretUrl), await build());
-      if (!error) {
-        if (connection.failures > 0) {
-          await this.prisma.slackConnection.updateMany({
-            where: { organizationId },
-            data: { failures: 0, lastError: null },
-          });
-        }
-        return;
-      }
-      await this.prisma.slackConnection.updateMany({
-        where: { organizationId },
-        data: { failures: { increment: 1 }, lastError: error },
-      });
-      // Of several failures at the same time, only one switches it off and sends the email.
-      const { count } = await this.prisma.slackConnection.updateMany({
-        where: { organizationId, isActive: true, failures: { gte: MAX_FAILURES } },
-        data: { isActive: false },
-      });
-      if (count > 0) await this.warn(organizationId, error);
+      await this.jobs.add<SlackJob>(SLACK_MESSAGE, [{ organizationId, message: await build() }]);
     } catch (err: any) {
       this.logger.error(`Slack message failed: ${err.message}`);
     }
+  }
+
+  private async deliver({ organizationId, message }: SlackJob, isFirstTry: boolean): Promise<void> {
+    const connection = await this.prisma.slackConnection.findUnique({ where: { organizationId } });
+    // It can be switched off since.
+    if (!connection?.isActive) return;
+    const error = await this.post(decrypt(connection.secretUrl), message);
+    if (!error) {
+      if (connection.failures > 0) {
+        await this.prisma.slackConnection.updateMany({ where: { organizationId }, data: { failures: 0, lastError: null } });
+      }
+      return;
+    }
+    // Counts messages, not the tries of each.
+    if (isFirstTry) await this.countFailure(organizationId, error);
+    if (isWorthAnotherTry(error)) throw new Error(error);
+  }
+
+  private async countFailure(organizationId: string, error: string): Promise<void> {
+    await this.prisma.slackConnection.updateMany({
+      where: { organizationId },
+      data: { failures: { increment: 1 }, lastError: error },
+    });
+    // Of several failures at the same time, only one switches it off and sends the email.
+    const { count } = await this.prisma.slackConnection.updateMany({
+      where: { organizationId, isActive: true, failures: { gte: MAX_FAILURES } },
+      data: { isActive: false },
+    });
+    if (count > 0) await this.warn(organizationId, error);
   }
 
   /** Returns what went wrong, if anything. */
@@ -159,10 +180,6 @@ export class SlackService {
       select: { email: true },
     });
     const text = `Slack did not accept ${MAX_FAILURES} messages in a row (${error}), so the messages were switched off.\n\nConnect it again here:\n${env.FRONTEND_URL}/settings?tab=connections\n`;
-    for (const { email } of people) {
-      await this.mail
-        .send(email, 'Slack messages were switched off', text)
-        .catch((err) => this.logger.error(`Could not email about Slack: ${err.message}`));
-    }
+    await this.mail.sendLater(people.map(({ email }) => email), 'Slack messages were switched off', text);
   }
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { StudioContentsDto, UserRole } from '@threebugs/types';
 import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { MailService } from '../../core/mail/mail.service';
@@ -15,8 +15,6 @@ const TIMEOUT = 60_000;
 /** Removes a studio with everything in it. The people keep their accounts. */
 @Injectable()
 export class DeleteStudioService {
-  private readonly logger = new Logger(DeleteStudioService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly subscription: SubscriptionService,
@@ -47,12 +45,11 @@ export class DeleteStudioService {
 
     // First, because a studio that is gone must never be charged. When it fails, nothing is deleted.
     await this.subscription.cancelForGood(organizationId);
-    const { people, fileKeys } = await this.deleteRows(organizationId, actorId);
+    const people = await this.deleteRows(organizationId, actorId);
 
     people.forEach(({ id }) => this.eventBus.emit(MEMBER_ACCESS_CHANGED, id));
-    // Neither the files nor the emails keep the person waiting.
-    void this.storage.deleteFiles(fileKeys);
-    this.tellOwners(people, studio.name, actor.name);
+    // This also starts the deletion of the files.
+    await this.tellOwners(people, studio.name, actor.name);
   }
 
   private deleteRows(organizationId: string, actorId: string) {
@@ -75,19 +72,18 @@ export class DeleteStudioService {
         await tx.organization.delete({ where: { id: organizationId } });
         // Last, because the database protects the log of a studio that still exists.
         await tx.auditLog.deleteMany({ where: { organizationId } });
-        return { people, fileKeys: files.map(({ fileKey }) => fileKey) };
+        // In the same step, because nobody knows the names of the files afterwards.
+        await this.storage.saveForDeletion(tx, files.map(({ fileKey }) => fileKey));
+        return people;
       },
       { timeout: TIMEOUT },
     );
   }
 
-  private tellOwners(people: { email: string; role: string }[], studioName: string, actorName: string) {
+  private async tellOwners(people: { email: string; role: string }[], studioName: string, actorName: string) {
     const when = new Date().toISOString().slice(0, 16).replace('T', ' ');
     const text = `${actorName} deleted the studio "${studioName}" on ${when} UTC.\n\nIts projects, tasks, tickets, chats and files are gone. A paid plan was cancelled.\nYour account still exists. You can start a new studio or delete the account in your settings.\n`;
-    for (const { email } of people.filter(({ role }) => role === UserRole.OWNER)) {
-      this.mail
-        .send(email, `The studio "${studioName}" was deleted`, text)
-        .catch((err) => this.logger.error(`Could not tell an owner about the deleted studio: ${err.message}`));
-    }
+    const owners = people.filter(({ role }) => role === UserRole.OWNER).map(({ email }) => email);
+    await this.mail.sendLater(owners, `The studio "${studioName}" was deleted`, text);
   }
 }

@@ -1,10 +1,11 @@
 import { ChildProcess } from 'child_process';
 import { createHash, createHmac, randomBytes, randomUUID } from 'crypto';
 import { createServer as createHttpServer } from 'http';
-import { createServer, Server } from 'net';
+import { Server } from 'net';
 import { io } from 'socket.io-client';
 import { PrismaClient, UserRole } from '@threebugs/database';
 import { createFakeServices, createIdentityProvider, PADDLE_WEBHOOK_SECRET } from './fake-services';
+import { createSmtpSink } from './fake-smtp';
 import { AUTH_LIMIT, databaseUrl, findFreePort, listen, startApi, waitUntilRunning } from './start-api';
 
 /** Talks to the built server over HTTP, like a client does. */
@@ -33,32 +34,6 @@ const PRODUCTION = {
   API_URL: 'https://api.example.com',
   SMTP_URL: 'smtps://mail.example.com',
 };
-
-/** Just enough SMTP to receive a message. */
-const createSmtpSink = () =>
-  createServer((socket) => {
-    let inBody = false;
-    let body = '';
-    socket.write('220 sink\r\n');
-    socket.on('data', (chunk) => {
-      const text = chunk.toString();
-      if (inBody) {
-        body += text;
-        if (!body.endsWith('\r\n.\r\n')) return;
-        mails.push(body.replace(/=\r\n/g, '').replace(/=3D/g, '='));
-        inBody = false;
-        body = '';
-        socket.write('250 ok\r\n');
-      } else if (/^DATA/i.test(text)) {
-        inBody = true;
-        socket.write('354 go\r\n');
-      } else {
-        if (/^RCPT TO:<broken/i.test(text)) return void socket.write('550 no such mailbox\r\n');
-        socket.write(/^QUIT/i.test(text) ? '221 bye\r\n' : '250 ok\r\n');
-      }
-    });
-    socket.on('error', () => undefined);
-  });
 
 /** Just enough of R2 to store a file and give it back. */
 const createFileStore = () =>
@@ -126,7 +101,7 @@ describe('API', () => {
   let taskId: string;
 
   beforeAll(async () => {
-    smtp = createSmtpSink();
+    smtp = createSmtpSink(mails);
     mailUrl = `smtp://127.0.0.1:${await listen(smtp)}`;
     const port = await findFreePort();
     base = `http://127.0.0.1:${port}/api/v1`;
@@ -1420,15 +1395,18 @@ describe('API', () => {
       const runAgain = async () => {
         await prisma.recurringTask.update({ where: { id }, data: { nextRunOn: new Date(today) } });
         expect((await call('PATCH', `${path}/${id}`, { as: owner, body: { isActive: true } })).status).toBe(204);
-        return count();
       };
-      expect(await count()).toBe(1);
+      await waitFor(async () => (await count()) === 1);
       for (const status of ['COMPLETED', 'ARCHIVED']) {
         expect((await call('PATCH', `/projects/${closing}`, { as: owner, body: { status } })).status).toBe(200);
-        expect(await runAgain()).toBe(1);
+        await runAgain();
       }
+      // Long enough for a task that should not come.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await count()).toBe(1);
       expect((await call('PATCH', `/projects/${closing}`, { as: owner, body: { status: 'ACTIVE' } })).status).toBe(200);
-      expect(await runAgain()).toBe(2);
+      await runAgain();
+      await waitFor(async () => (await count()) === 2);
       expect((await call('DELETE', `/projects/${closing}`, { as: owner })).status).toBeLessThan(300);
     });
 
@@ -1443,6 +1421,7 @@ describe('API', () => {
 
       const reports = async () =>
         (await call('GET', tasks, { as: owner })).body.filter(({ title }: { title: string }) => title === 'Weekly report');
+      await waitFor(async () => (await reports()).length > 0);
       expect(await reports()).toEqual([
         expect.objectContaining({ description: 'Numbers', assigneeId: member.user.id, dueDate: `${today}T00:00:00.000Z` }),
       ]);

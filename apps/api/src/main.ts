@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -7,14 +7,21 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { docsAuth } from './core/docs-auth';
 import { allowedOrigins, env } from './core/env';
+import { AppLogger, logRequests, numberRequests, REQUEST_ID_HEADER, startReporting } from './core/monitoring';
 import { refuseOtherWebsites } from './core/origin';
 
 async function bootstrap() {
+  await startReporting();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     // Webhooks are signed over the exact bytes.
     rawBody: true,
+    logger: new AppLogger(),
   });
-  // First, so that nothing else runs for them.
+  // When the host stops this server, open requests and jobs may still finish.
+  app.enableShutdownHooks();
+
+  app.use(numberRequests, logRequests);
+  // Before the rest, so that nothing else runs for them.
   app.use(refuseOtherWebsites);
   // A push to GitHub with many commits is bigger than the default of 100 KB.
   app.useBodyParser('json', { limit: '2mb' });
@@ -28,6 +35,8 @@ async function bootstrap() {
   app.enableCors({
     origin: allowedOrigins,
     credentials: true,
+    // So that the website can show it.
+    exposedHeaders: [REQUEST_ID_HEADER],
   });
 
   app.setGlobalPrefix('api/v1');
@@ -57,7 +66,7 @@ async function bootstrap() {
 
   const port = env.PORT;
   await app.listen(port);
-  console.log(`🚀 API Server running on port http://localhost:${port}/api/v1`);
+  Logger.log(`API Server running on http://localhost:${port}/api/v1`, 'Bootstrap');
 }
 
 bootstrap();

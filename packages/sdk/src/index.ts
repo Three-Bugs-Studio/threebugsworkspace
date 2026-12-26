@@ -121,6 +121,11 @@ export class ThreeBugsClient {
 
     if (!response.ok) {
       const { message } = await response.json().catch(() => ({ message: undefined }));
+      // An error that nobody expected. The number is also in our log.
+      if (response.status === 500) {
+        const id = response.headers.get('x-request-id');
+        throw new ApiError(`Something went wrong on our side. Please try again.${id ? ` (Number ${id})` : ''}`, 500);
+      }
       throw new ApiError(
         [message].flat().filter(Boolean).join('. ') || `Something went wrong (error ${response.status})`,
         response.status,
