@@ -14,6 +14,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Namespace, Server, Socket } from 'socket.io';
 import { JwtPayload, UserPresence, UserRole } from '@threebugs/types';
 import { allowedOrigins } from '../../core/env';
+import { isOwnOrigin } from '../../core/origin';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { visibleProjects } from '../../core/prisma/visible-projects';
 import { NOTIFICATION_CREATED } from '../notifications/notifications.service';
@@ -26,6 +27,8 @@ import { MEMBER_ACCESS_CHANGED } from '../workspace/members.service';
     origin: allowedOrigins,
     credentials: true,
   },
+  // The rule above only covers what a page may read. Browsers do not apply it to WebSockets.
+  allowRequest: (request, decide) => decide(null, isOwnOrigin(request.headers.origin)),
   namespace: '/kanban',
 })
 export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {

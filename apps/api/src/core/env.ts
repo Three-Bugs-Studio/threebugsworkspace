@@ -7,4 +7,4 @@ for (const file of ['.env', '../../.env.local', '../../.env']) {
 }
 
 export const env = envSchema.parse(process.env);
-export const allowedOrigins = env.ALLOWED_ORIGINS.split(',');
+export const allowedOrigins = env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim());

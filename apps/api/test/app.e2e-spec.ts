@@ -1,18 +1,13 @@
-import { ChildProcess, spawn } from 'child_process';
+import { ChildProcess } from 'child_process';
 import { createHash, createHmac, randomBytes, randomUUID } from 'crypto';
 import { createServer as createHttpServer } from 'http';
-import { AddressInfo, createServer, Server } from 'net';
+import { createServer, Server } from 'net';
 import { io } from 'socket.io-client';
 import { PrismaClient, UserRole } from '@threebugs/database';
 import { createFakeServices, createIdentityProvider, PADDLE_WEBHOOK_SECRET } from './fake-services';
+import { AUTH_LIMIT, databaseUrl, findFreePort, listen, startApi, waitUntilRunning } from './start-api';
 
-/**
- * Runs the built server (dist/main.js) against a real Postgres and talks to it over HTTP, like a client does.
- * It creates users and never cleans up, so it only accepts a database named on purpose for it.
- */
-const databaseUrl = process.env.E2E_DATABASE_URL;
-if (!databaseUrl) throw new Error('Set E2E_DATABASE_URL to a throwaway, migrated Postgres database');
-
+/** Talks to the built server over HTTP, like a client does. */
 const run = randomUUID().slice(0, 8);
 const mails: string[] = [];
 let smtp: Server;
@@ -31,8 +26,13 @@ interface Session {
   user: { id: string; email: string; role: string; organizationId: string };
 }
 
-const listen = (server: Server) =>
-  new Promise<number>((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
+/** Addresses that a server in production accepts. Nothing in these tests calls them. */
+const PRODUCTION = {
+  FRONTEND_URL: 'https://app.example.com',
+  ALLOWED_ORIGINS: 'https://app.example.com',
+  API_URL: 'https://api.example.com',
+  SMTP_URL: 'smtps://mail.example.com',
+};
 
 /** Just enough SMTP to receive a message. */
 const createSmtpSink = () =>
@@ -78,14 +78,6 @@ const createFileStore = () =>
     }
     const file = storedFiles.get(path);
     response.writeHead(file ? 200 : 404, { 'content-type': file?.type ?? 'text/plain' }).end(file?.content);
-  });
-
-// Above the default of 5, so that the tests can create enough accounts within a minute.
-const AUTH_LIMIT = 40;
-
-const startApi = (env: Record<string, string>) =>
-  spawn(process.execPath, ['dist/main.js'], {
-    env: { ...process.env, DATABASE_URL: databaseUrl, JWT_SECRET: randomUUID() + randomUUID(), THROTTLE_AUTH_LIMIT: String(AUTH_LIMIT), ...env },
   });
 
 async function call(method: string, path: string, options: { as?: Session; body?: unknown; headers?: Record<string, string> } = {}) {
@@ -136,12 +128,8 @@ describe('API', () => {
   beforeAll(async () => {
     smtp = createSmtpSink();
     mailUrl = `smtp://127.0.0.1:${await listen(smtp)}`;
-    const probe = createServer();
-    const port = await listen(probe);
-    await new Promise((resolve) => probe.close(resolve));
-
+    const port = await findFreePort();
     base = `http://127.0.0.1:${port}/api/v1`;
-    let output = '';
     files = createFileStore();
     const servicesUrl = `http://127.0.0.1:${await listen(services.server)}`;
     apiEnv = {
@@ -165,12 +153,7 @@ describe('API', () => {
       R2_SECRET_ACCESS_KEY: 'test',
       CLIENT_IP_HEADER: 'cf-connecting-ip',
     });
-    api.stdout!.on('data', (chunk) => (output += chunk));
-    api.stderr!.on('data', (chunk) => (output += chunk));
-    while (!output.includes('API Server running')) {
-      if (api.exitCode !== null) throw new Error(`The API did not start:\n${output}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await waitUntilRunning(api);
 
     alice = await register('alice');
     bob = await register('bob');
@@ -196,14 +179,73 @@ describe('API', () => {
     expect((await call('HEAD', '/health')).status).toBe(200);
   });
 
-  it('refuses to start with the public example secret', async () => {
-    const child = startApi({ PORT: '0', JWT_SECRET: 'super-secret-key-change-in-production' });
-    let output = '';
-    child.stderr!.on('data', (chunk) => (output += chunk));
-    const code = await new Promise((resolve) => child.on('close', resolve));
-    expect(code).not.toBe(0);
-    expect(output).toContain('JWT_SECRET is the public example value');
-  }, 30_000);
+  it('refuses to start with wrong settings, and names them without their value', async () => {
+    const production = { ...PRODUCTION, NODE_ENV: 'production' };
+    const wrong: [string, Record<string, string>][] = [
+      ['JWT_SECRET is the public example value', { JWT_SECRET: 'super-secret-key-change-in-production' }],
+      ['Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or none', { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: 'half-a-pair' }],
+      ['Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or none', { GITHUB_CLIENT_ID: 'half-a-pair', GITHUB_CLIENT_SECRET: '' }],
+      ['Set R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_ACCOUNT_ID, or none', { R2_ACCESS_KEY_ID: 'half-a-pair', R2_SECRET_ACCESS_KEY: '' }],
+      ['FRONTEND_URL must be', { ...production, FRONTEND_URL: 'http://half-a-pair.example' }],
+      ['API_URL must be', { ...production, API_URL: 'https://half-a-pair.example/' }],
+      ['ALLOWED_ORIGINS must be', { ...production, ALLOWED_ORIGINS: 'https://app.example.com,half-a-pair' }],
+      ['SMTP_URL must not point to this computer', { ...production, SMTP_URL: 'smtp://user:half-a-pair@localhost:1025' }],
+    ];
+    await Promise.all(
+      wrong.map(async ([message, settings]) => {
+        const child = startApi({ PORT: '0', ...settings });
+        let output = '';
+        child.stdout!.on('data', (chunk) => String(chunk).includes('API Server running') && child.kill());
+        child.stderr!.on('data', (chunk) => (output += chunk));
+        await new Promise((resolve) => child.on('close', resolve));
+        expect(output).toContain(message);
+        expect(output).not.toContain('half-a-pair');
+      }),
+    );
+  }, 60_000);
+
+  describe('requests from other websites', () => {
+    const FOREIGN = 'https://other.example';
+
+    it('refuses them when they change something', async () => {
+      // A form of another website: browsers send it without asking us first.
+      const send = (path: string, origin: string | undefined, fields: Record<string, string> = {}, cookie = alice.cookie) =>
+        fetch(`${base}${path}`, {
+          method: 'POST', redirect: 'manual', body: new URLSearchParams(fields), headers: { cookie, ...(origin && { origin }) },
+        });
+      const login = { email: alice.user.email, password: 'correct-horse' };
+      for (const origin of [FOREIGN, 'null', 'http://localhost:3000.other.example']) {
+        const refused = await send('/auth/login', origin, login, '');
+        expect([origin, refused.status, refused.headers.getSetCookie()]).toEqual([origin, 403, []]);
+        expect((await send('/projects', origin, { name: `Foreign ${run}` })).status).toBe(403);
+        expect((await send('/auth/logout-everywhere', origin)).status).toBe(403);
+      }
+      const { body } = await call('GET', '/projects', { as: alice });
+      expect(JSON.stringify(body)).not.toContain(`Foreign ${run}`);
+
+      // Our website, the API docs, and programs that send no origin.
+      for (const origin of ['http://localhost:3000', new URL(base).origin, undefined]) {
+        expect((await send('/auth/login', origin, login, '')).status).toBe(200);
+      }
+    });
+
+    it('refuses their live connections', async () => {
+      const connect = (origin: string) =>
+        new Promise<string>((resolve) => {
+          const socket = io(`${new URL(base).origin}/kanban`, {
+            transports: ['websocket'], reconnection: false, forceNew: true, extraHeaders: { cookie: alice.cookie, origin },
+          });
+          const finish = (result: string) => {
+            resolve(result);
+            socket.close();
+          };
+          socket.on('ready', () => finish('accepted'));
+          socket.on('connect_error', () => finish('refused'));
+        });
+      expect(await connect('http://localhost:3000')).toBe('accepted');
+      expect(await connect(FOREIGN)).toBe('refused');
+    });
+  });
 
   describe('two organizations', () => {
     // Bob also claims to be in Alice's organization, which used to be enough.
@@ -1475,15 +1517,10 @@ describe('API', () => {
   });
 
   it('asks for a password before it shows the API docs in production', async () => {
-    const probe = createServer();
-    const port = await listen(probe);
-    await new Promise((resolve) => probe.close(resolve));
-    const child = startApi({ PORT: String(port), NODE_ENV: 'production', API_DOCS_PASSWORD: 'open-the-docs' });
+    const port = await findFreePort();
+    const child = startApi({ ...PRODUCTION, PORT: String(port), NODE_ENV: 'production', API_DOCS_PASSWORD: 'open-the-docs' });
     try {
-      await new Promise<void>((resolve, reject) => {
-        child.stdout!.on('data', (chunk) => String(chunk).includes('API Server running') && resolve());
-        child.on('close', () => reject(new Error('The API did not start')));
-      });
+      await waitUntilRunning(child);
       const get = async (path: string, password?: string) => {
         const authorization = `Basic ${Buffer.from(`docs:${password}`).toString('base64')}`;
         return (await fetch(`http://127.0.0.1:${port}${path}`, { headers: password ? { authorization } : {} })).status;
@@ -1899,9 +1936,7 @@ describe('API', () => {
       it('gives everything to everyone on a server without billing', async () => {
         await subscribe('canceled');
         const { API_URL, JWT_SECRET } = apiEnv;
-        const probe = createServer();
-        const port = await listen(probe);
-        await new Promise((resolve) => probe.close(resolve));
+        const port = await findFreePort();
         const other = startApi({ API_URL, JWT_SECRET, PORT: String(port), PADDLE_API_KEY: '', PADDLE_WEBHOOK_SECRET: '' });
         try {
           const ask = (method: string, path: string, body?: object) =>
@@ -1937,10 +1972,18 @@ describe('API', () => {
         entryPoint: 'https://idp.example.com/login', issuer, certificate: provider.certificate, groupAttribute: 'groups',
         adminGroup: 'leads', memberGroup: 'staff', sessionHours: 1, isRequired: false,
       };
-      const start = async () => (await call('GET', `/auth/sso/${nora.user.organizationId}`)).headers.get('location')!;
-      const finish = async (SAMLResponse: string, organizationId = nora.user.organizationId) => {
+      /** What the browser and the identity provider keep from the last start. */
+      let browser: { cookie: string; RelayState: string };
+      const start = async () => {
+        const response = await call('GET', `/auth/sso/${nora.user.organizationId}`);
+        const location = response.headers.get('location')!;
+        browser = { cookie: cookieHeader(response.cookies), RelayState: new URL(location).searchParams.get('RelayState') ?? '' };
+        return location;
+      };
+      const finish = async (SAMLResponse: string, organizationId = nora.user.organizationId, { cookie, RelayState } = browser) => {
         const response = await fetch(`${base}/auth/sso/${organizationId}/callback`, {
-          method: 'POST', redirect: 'manual', body: new URLSearchParams({ SAMLResponse }),
+          method: 'POST', redirect: 'manual', body: new URLSearchParams({ SAMLResponse, RelayState }),
+          headers: { cookie, origin: issuer },
         });
         return { isIn: response.headers.get('location')!.endsWith('/dashboard'), cookie: cookieHeader(response.headers.getSetCookie()) };
       };
@@ -1986,6 +2029,18 @@ describe('API', () => {
 
       it('never opens an account of another studio', async () => {
         expect((await login(mail('alice'), ['leads'])).isIn).toBe(false);
+      });
+
+      it('counts only in the browser that started it', async () => {
+        const answer = provider.answer(await start(), mail('sam'), { groups: ['staff'] });
+        const mine = browser;
+        await start();
+        const victim = browser;
+        const studio = nora.user.organizationId;
+        expect((await finish(answer, studio, { ...mine, cookie: '' })).isIn).toBe(false);
+        expect((await finish(answer, studio, { ...mine, cookie: victim.cookie })).isIn).toBe(false);
+        expect((await finish(answer, studio, { cookie: '', RelayState: '' })).isIn).toBe(false);
+        expect((await finish(answer, studio, mine)).isIn).toBe(true);
       });
 
       it('refuses forged, repeated and misdirected answers', async () => {

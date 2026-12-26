@@ -11,7 +11,6 @@ export class StorageService {
   private readonly logger = new Logger(StorageService.name);
   private readonly s3Client: S3Client;
   private readonly bucketName: string;
-  private readonly publicDomain: string;
 
   constructor(
     private readonly configService: ConfigService,
@@ -23,7 +22,6 @@ export class StorageService {
     const endpoint = this.configService.get<string>('R2_ENDPOINT') || `https://${accountId}.r2.cloudflarestorage.com`;
 
     this.bucketName = this.configService.get<string>('R2_BUCKET_NAME', 'three-bugs-attachments');
-    this.publicDomain = this.configService.get<string>('R2_PUBLIC_DOMAIN', 'https://pub-threebugs.r2.dev');
 
     this.s3Client = new S3Client({
       region: 'auto',
@@ -61,7 +59,8 @@ export class StorageService {
         fileKey,
         mimeType,
         sizeBytes: image.length,
-        publicUrl: `${this.publicDomain}/${fileKey}`,
+        // Pictures are never public. The column goes away with the next clean-up of the database.
+        publicUrl: '',
       },
     });
   }

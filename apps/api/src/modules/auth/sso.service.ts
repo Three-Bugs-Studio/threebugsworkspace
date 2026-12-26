@@ -83,9 +83,9 @@ export class SsoService {
     await this.prisma.ssoConnection.deleteMany({ where: { organizationId } });
   }
 
-  /** The page of the identity provider to send the person to. */
-  async start(organizationId: string): Promise<string> {
-    return this.createSaml(await this.getConnection(organizationId)).getAuthorizeUrlAsync('', {});
+  /** The page of the identity provider to send the person to. It sends the state back unchanged. */
+  async start(organizationId: string, state: string): Promise<string> {
+    return this.createSaml(await this.getConnection(organizationId)).getAuthorizeUrlAsync(state, {});
   }
 
   async finish(organizationId: string, SAMLResponse: string): Promise<AuthTokenResult> {

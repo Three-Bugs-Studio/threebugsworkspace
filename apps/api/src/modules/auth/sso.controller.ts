@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Logger, Param, Post, Put, Res } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpStatus, Logger, Param, Post, Put, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Response } from 'express';
+import { randomBytes } from 'crypto';
+import { CookieOptions, Request, Response } from 'express';
 import { Extra, TenantContext, UserRole } from '@threebugs/types';
 import { env } from '../../core/env';
 import { SkipAudit } from '../audit/skip-audit.decorator';
@@ -10,6 +11,16 @@ import { setAuthCookies } from './auth-cookies';
 import { Public, Roles } from './decorators';
 import { SaveSsoDto } from './dto/sso.dto';
 import { SsoService } from './sso.service';
+
+const STATE_COOKIE = 'sso_state';
+const isProduction = env.NODE_ENV === 'production';
+const stateCookie: CookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  // The answer comes from another website, and browsers send only "none" cookies along with that.
+  sameSite: isProduction ? 'none' : 'lax',
+  path: '/api/v1/auth/sso',
+};
 
 @ApiTags('Auth & Security')
 @Controller('auth/sso')
@@ -51,7 +62,10 @@ export class SsoController {
   @Get(':organizationId')
   @ApiOperation({ summary: 'Send the browser to the identity provider of the studio' })
   async startSso(@Param('organizationId') organizationId: string, @Res() res: Response) {
-    res.redirect(await this.sso.start(organizationId));
+    const state = randomBytes(24).toString('hex');
+    const address = await this.sso.start(organizationId, state);
+    res.cookie(STATE_COOKIE, state, { ...stateCookie, maxAge: 60 * 60 * 1000 });
+    res.redirect(address);
   }
 
   @Public()
@@ -61,9 +75,16 @@ export class SsoController {
   async finishSso(
     @Param('organizationId') organizationId: string,
     @Body() body: Record<string, string>,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
+    const state = req.cookies?.[STATE_COOKIE];
+    res.clearCookie(STATE_COOKIE, stateCookie);
     try {
+      // Without this, a stranger could log a visitor in to the account of the stranger.
+      if (!state || state !== body.RelayState) {
+        throw new ForbiddenException('The login was started in another browser');
+      }
       setAuthCookies(res, await this.sso.finish(organizationId, String(body.SAMLResponse)));
     } catch (err: any) {
       // The person sees a page, not JSON. The reason is for whoever sets it up.

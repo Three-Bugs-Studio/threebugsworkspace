@@ -7,12 +7,15 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { docsAuth } from './core/docs-auth';
 import { allowedOrigins, env } from './core/env';
+import { refuseOtherWebsites } from './core/origin';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     // Webhooks are signed over the exact bytes.
     rawBody: true,
   });
+  // First, so that nothing else runs for them.
+  app.use(refuseOtherWebsites);
   // A push to GitHub with many commits is bigger than the default of 100 KB.
   app.useBodyParser('json', { limit: '2mb' });
   app.useBodyParser('urlencoded', { limit: '2mb', extended: true });
