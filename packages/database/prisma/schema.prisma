@@ -89,6 +89,12 @@ model Organization {
   subscriptionStatus   String?
   /// Set from the subscription. Without billing on the server it is not used.
   plan                 Plan                     @default(FREE)
+  /// After this many days the team logs in again. Empty: no limit.
+  sessionDays          Int?
+  /// When that rule was saved. Who was logged in before starts to count from here.
+  sessionDaysSince     DateTime?
+  /// Only addresses of these domains can join the team. Empty: any address.
+  emailDomains         String[]                 @default([])
   /// Not used anymore, like seatReports. The server from before the plans still reads both during an update.
   isSuspended          Boolean                  @default(false)
   seatReports          SeatReport[]
@@ -202,6 +208,8 @@ model RefreshToken {
   isRevoked     Boolean   @default(false)
   /// Set for a company login: refreshing does not go beyond it.
   sessionEndsAt DateTime?
+  /// Refreshing keeps it. Empty: from before this was saved.
+  loggedInAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
