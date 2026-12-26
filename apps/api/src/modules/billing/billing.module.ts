@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit';
 import { PlansModule } from '../plans';
 import { ProjectsModule } from '../projects/projects.module';
 import { BillingController } from './billing.controller';
@@ -10,7 +11,7 @@ import { SubscriptionStateService } from './subscription-state.service';
 import { SubscriptionService } from './subscription.service';
 
 @Module({
-  imports: [PlansModule, ProjectsModule],
+  imports: [AuditModule, PlansModule, ProjectsModule],
   controllers: [BillingController],
   providers: [
     PaddleClient,
