@@ -22,6 +22,7 @@ export function createFakeServices() {
     subscriptions: [] as any[],
     updates: [] as { path: string; body: any }[],
     checkouts: [] as any[],
+    isCancelBroken: false,
   };
   const read = async (request: IncomingMessage) => {
     const chunks: Buffer[] = [];
@@ -48,9 +49,15 @@ export function createFakeServices() {
       state.customers.push(customer);
       return { data: customer };
     }
+    const customer = state.customers.find(({ id }) => method === 'PATCH' && path === `/customers/${id}`);
+    if (customer) return { data: Object.assign(customer, body) };
     if (path.endsWith('/portal-sessions')) return { data: { urls: { general: { overview: 'https://customer-portal.paddle.com/1' } } } };
     if (path === '/subscriptions') {
       return { data: state.subscriptions.filter(({ customer_id }) => customer_id === query.get('customer_id')) };
+    }
+    if (subscription && path.endsWith('/cancel')) {
+      if (state.isCancelBroken) return { error: { type: 'api_error', code: 'internal_error', detail: 'Broken.' } };
+      return { data: Object.assign(subscription, { status: 'canceled' }) };
     }
     if (subscription) {
       const current = subscription.items[0].price.id;
