@@ -119,8 +119,8 @@ export class AccountService {
         });
       return { user, oldEmail };
     });
-    this.sendLater(
-      oldEmail,
+    await this.mail.sendLater(
+      [oldEmail],
       'Your email address was changed',
       `Your account on Three Bugs Workspace now uses ${user.email}.\n\nIf this was not you, contact your studio at once.\n`,
     );
@@ -132,8 +132,8 @@ export class AccountService {
     const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (!user) return;
     const token = await this.createToken(user.id, AccountTokenType.PASSWORD_RESET);
-    this.sendLater(
-      user.email,
+    await this.mail.sendLater(
+      [user.email],
       'Choose a new password',
       `Open this link within one hour to choose a new password for Three Bugs Workspace:\n${env.FRONTEND_URL}/reset-password?token=${token}\n\nIf you did not ask for this, ignore this email. Your password stays the same.\n`,
     );
@@ -191,9 +191,5 @@ export class AccountService {
       }
       return use(tx, stored);
     });
-  }
-
-  private sendLater(to: string, subject: string, text: string) {
-    this.mail.send(to, subject, text).catch((err) => this.logger.error(`Account email failed: ${err.message}`));
   }
 }
