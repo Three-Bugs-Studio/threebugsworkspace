@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   JwtPayload,
   NotificationType,
@@ -11,6 +11,7 @@ import {
 } from '@threebugs/types';
 import { createFormats } from '@threebugs/utils';
 import { env } from '../../core/env';
+import { JobsService } from '../../core/jobs';
 import { MailService } from '../../core/mail/mail.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { visibleProjects, visibleTickets } from '../../core/prisma/visible-projects';
@@ -31,16 +32,19 @@ const TICKET_FIELDS = {
 } as const;
 const MESSAGE_FIELDS = { id: true, author: PERSON, body: true, createdAt: true } as const;
 
+const AUTO_REPLY = 'ticket-auto-reply';
+
 @Injectable()
 export class TicketsService {
-  private readonly logger = new Logger(TicketsService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly storage: StorageService,
     private readonly mail: MailService,
-  ) {}
+    private readonly jobs: JobsService,
+  ) {
+    jobs.define<string>(AUTO_REPLY, (ticketId) => this.sendAutoReply(ticketId));
+  }
 
   async list(tenant: TenantContext, { status, assigneeId }: TicketFilterDto): Promise<TicketDto[]> {
     // shortcut: shows the 200 tickets with the latest activity, add pages when a studio has more.
@@ -99,8 +103,7 @@ export class TicketsService {
       ticketId: ticket.id,
       actorId: authorId,
     });
-    // Does not wait for the mail server: the ticket is already saved.
-    this.sendAutoReply(ticket.id).catch((err) => this.logger.error(`Auto-reply failed: ${err.message}`));
+    await this.jobs.add(AUTO_REPLY, [ticket.id]);
     return ticket as unknown as TicketDto;
   }
 
@@ -180,10 +183,13 @@ export class TicketsService {
   }
 
   private async sendAutoReply(id: string): Promise<void> {
-    const { author, organization, subject, createdAt } = await this.prisma.ticket.findUniqueOrThrow({
+    const ticket = await this.prisma.ticket.findUnique({
       where: { id },
       include: { author: true, organization: true },
     });
+    // It can be deleted before the email goes out.
+    if (!ticket) return;
+    const { author, organization, subject, createdAt } = ticket;
     const { locale, currency } = organization;
     // The server does not know the time zone of the device, so it names the one it used.
     const timeZone = author.timezone ?? organization.timezone ?? 'UTC';
@@ -194,15 +200,16 @@ export class TicketsService {
         `We received your message: ${subject}`,
         `Hello ${author.name},\n\n${organization.name} received your message "${subject}" on ${sentAt} (${timeZone}).\n\nRead it and see the answer here:\n${env.FRONTEND_URL}/tickets/${id}\n`,
       );
-      await this.recordAutoReply(id, { autoReplySentAt: new Date() });
+      await this.recordAutoReply(id, { autoReplySentAt: new Date(), autoReplyError: null });
     } catch (err: any) {
-      this.logger.error(`Auto-reply for ticket ${id} failed: ${err.message}`);
       await this.recordAutoReply(id, { autoReplyError: String(err.message).slice(0, 300) });
+      // So that it is tried again.
+      throw err;
     }
   }
 
   /** Raw, because Prisma would also move updatedAt, and an email is no activity. */
-  private async recordAutoReply(id: string, data: { autoReplySentAt?: Date; autoReplyError?: string }) {
+  private async recordAutoReply(id: string, data: { autoReplySentAt?: Date; autoReplyError: string | null }) {
     await this.prisma
       .$executeRaw`UPDATE "tb_tickets" SET "autoReplySentAt" = ${data.autoReplySentAt ?? null}, "autoReplyError" = ${data.autoReplyError ?? null} WHERE "id" = ${id}`;
   }
