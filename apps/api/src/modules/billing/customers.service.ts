@@ -31,12 +31,23 @@ export class CustomersService {
       const query = new URLSearchParams({ email });
       [customer] = await this.paddle.request<Customer[]>('GET', `/customers?${query}`);
     }
+    if (customer && !customer.custom_data?.organizationId) {
+      // It belonged to a studio that was deleted.
+      customer = await this.paddle.request<Customer>('PATCH', `/customers/${customer.id}`, {
+        custom_data: { organizationId: id },
+      });
+    }
     // Two clicks at the same time find the same customer. That of another studio would show its invoices here.
     if (customer?.custom_data?.organizationId !== id) {
       throw new ConflictException('Your email address already pays for another studio. Ask another admin to subscribe.');
     }
     await this.prisma.organization.update({ where: { id }, data: { paddleCustomerId: customer.id } });
     return customer.id;
+  }
+
+  /** Lets the same person pay for another studio later. */
+  async release(customerId: string): Promise<void> {
+    await this.paddle.request('PATCH', `/customers/${customerId}`, { custom_data: null });
   }
 
   /** The page of Paddle to change the card or to cancel. */
