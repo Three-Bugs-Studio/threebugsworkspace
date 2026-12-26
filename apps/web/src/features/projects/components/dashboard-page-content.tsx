@@ -42,26 +42,21 @@ export function DashboardPageContent() {
           </React.Fragment>
         ))}
       >
-        {isTeam && data && data.waitingTotal > 0 && (
-          <a
-            href="#waiting"
-            className="flex h-10 items-center gap-2 rounded-full border border-line bg-bg-card px-4 text-sm font-medium hover:border-brand-orange xl:hidden"
-          >
-            <span aria-hidden className="h-2 w-2 rounded-full bg-brand-orange" />
-            {data.waitingTotal} waiting for you
-          </a>
-        )}
         {!isNew && <NewProjectButton />}
       </PageHeader>
       {isPending && <DashboardSkeleton />}
       {!data && <ErrorMessage error={error} onRetry={() => refetch()} />}
       {data && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        // Dense, so that a narrow card moves up next to the first one on a tablet.
+        <div className="grid grid-flow-dense gap-4 md:grid-cols-2 xl:grid-cols-3">
           {steps && <FirstSteps done={steps} projectId={data.projects[0]?.id} />}
           {data.projects.length > 0 && (
             <>
               {isTeam ? (
-                <FinishedChart today={data.today} />
+                <>
+                  {waiting}
+                  <FinishedChart today={data.today} />
+                </>
               ) : (
                 <div className="space-y-4 md:col-span-2 xl:row-span-2">
                   {waiting}
@@ -69,7 +64,6 @@ export function DashboardPageContent() {
                 </div>
               )}
               <DueCalendar today={data.today} due={data.due} />
-              {isTeam && waiting}
               <StatusRing
                 counts={data.taskCounts}
                 late={data.due.filter(({ dueDate }) => new Date(dueDate) < new Date(data.today)).length}
