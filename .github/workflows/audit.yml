@@ -1,0 +1,27 @@
+name: Audit
+
+# Holes are also found in packages we already have. When this fails, SECURITY.md says what to do.
+on:
+  schedule:
+    # Monday, 8:23 in Vietnam. GitHub is often late at full hours.
+    - cron: '23 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    # Forks look after themselves.
+    if: github.repository == 'Three-Bugs-Studio/threebugsworkspace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Look for Known Holes in Packages
+        run: pnpm run audit:prod

@@ -92,6 +92,13 @@ pnpm --filter @threebugs/api build
 E2E_DATABASE_URL=postgresql://... pnpm --filter @threebugs/api test:e2e
 ```
 
+### Migrations
+CI runs both checks for pull requests. The second one takes some minutes when there is a new migration, and needs an empty database:
+```bash
+E2E_DATABASE_URL=postgresql://... bash scripts/migrations/check-history.sh
+E2E_DATABASE_URL=postgresql://... bash scripts/migrations/check-old-server.sh
+```
+
 ---
 
 ## 4. Git & Commit Conventions
@@ -113,6 +120,8 @@ docs(architecture): update domain boundary diagram
   - Typechecking (`pnpm run typecheck`)
   - Unit Testing (`pnpm run test`)
   - End-to-End Testing on a real Postgres
+  - Known holes in packages (`pnpm run audit:prod`), also every Monday
+  - Migrations: in order, and the old server works with them
 - **Production Deployment**:
   - There are no Docker images for the API and Web apps yet. Build them with `pnpm run build`, apply the migrations with `pnpm --filter @threebugs/database deploy:migrate`, then run the `start` script of each app.
   - [`nginx.conf`](infrastructure/nginx/nginx.conf) is an example reverse proxy that sends traffic to the two apps. It has no HTTPS, so add that yourself. The API limits the number of requests itself.

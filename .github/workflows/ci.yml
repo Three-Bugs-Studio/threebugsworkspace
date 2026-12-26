@@ -6,12 +6,21 @@ on:
   pull_request:
     branches: [ main ]
 
-jobs:
-  validate:
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
 
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+jobs:
+  # Style, types, known holes in packages, unit tests and the tests of the API.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
-      postgres:
+      postgres: &postgres
         image: postgres:16-alpine
         env:
           POSTGRES_PASSWORD: postgres
@@ -27,19 +36,11 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 9
+      - name: Setup
+        uses: ./.github/actions/setup
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: 'pnpm'
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Look for Known Holes in Packages
+        run: pnpm run audit:prod
 
       - name: Lint Workspace
         run: pnpm run lint
@@ -51,11 +52,44 @@ jobs:
         run: pnpm run test
 
       - name: Run End-to-End Tests
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
-          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: |
           pnpm --filter @threebugs/database deploy:migrate
           pnpm --filter @threebugs/api build
           pnpm --filter @threebugs/api test:e2e
+
+  # New migrations must be in order, and the server that still runs during the update must work with them.
+  migrations:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: *postgres
+
+    steps:
+      # The merge of the pull request, and the main branch it goes into.
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Check Order and Schema
+        run: bash scripts/migrations/check-history.sh HEAD^1
+
+      - name: Run the Old Server on the New Database
+        env:
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/old
+        run: |
+          psql "$DATABASE_URL" -c 'CREATE DATABASE old'
+          bash scripts/migrations/check-old-server.sh HEAD^1
+
+  # The only check that GitHub requires before a merge. It fails when one of the others did.
+  validate:
+    if: always()
+    needs: [checks, migrations]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look at the Other Jobs
+        run: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
