@@ -12,13 +12,14 @@ import { RecurringTasksController } from './recurring-tasks.controller';
 import { RecurringTasksService } from './recurring-tasks.service';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
+import { TaskChecksService } from './task-checks.service';
 import { TaskDependencyService } from './task-dependency.service';
 import { TasksGateway } from './tasks.gateway';
 
 @Module({
   imports: [AuthModule, NotificationsModule],
   controllers: [TasksController, ApprovalsController, CommentsController, LabelsController, RecurringTasksController],
-  providers: [EventBusService, TasksService, TaskDependencyService, TasksGateway, ApprovalsService, CommentsService, LabelsService, RecurringTasksService],
+  providers: [EventBusService, TasksService, TaskChecksService, TaskDependencyService, TasksGateway, ApprovalsService, CommentsService, LabelsService, RecurringTasksService],
   exports: [TasksService, TaskDependencyService, TasksGateway],
 })
 export class TasksModule {}
