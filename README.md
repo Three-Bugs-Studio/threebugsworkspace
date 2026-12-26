@@ -152,6 +152,7 @@ infrastructure/     Docker Compose, Nginx and the setup script
 | `pnpm lint` | Check the code style |
 | `pnpm typecheck` | Check the types |
 | `pnpm test` | Run the unit tests |
+| `pnpm run audit:prod` | Look for known holes in the packages |
 
 The end-to-end tests need a throwaway database. [DEVELOPMENT.md](DEVELOPMENT.md#end-to-end-test) shows how to run them.
 
@@ -159,6 +160,7 @@ The end-to-end tests need a throwaway database. [DEVELOPMENT.md](DEVELOPMENT.md#
 
 - [DEVELOPMENT.md](DEVELOPMENT.md): setup details, naming and commit rules
 - [DEPLOYMENT.md](DEPLOYMENT.md): put it online for free, step by step
+- [SECURITY.md](SECURITY.md): report a problem, and known holes in packages
 - [ARCHITECTURE.md](ARCHITECTURE.md): the design ideas behind the system
 - [engineeringrule.md](engineeringrule.md): the code rules
 
