@@ -58,9 +58,11 @@ export class AuditInterceptor implements NestInterceptor {
   }
 
   /** The record that the URL is about, such as the comment in /projects/:projectId/tasks/:taskId/comments/:id. */
-  private findTarget(request: Request) {
+  private findTarget(request: Request & { user?: JwtPayload }) {
     const route = (request.route.path as string).split('/');
     const path = request.path.split('/');
+    // The own profile has no id in its URL. With the old name in the log, deleting the account finds it everywhere.
+    if (route.at(-1) === 'me') return { loader: 'me' as const, id: request.user?.sub };
     for (let i = route.length - 1; i >= 0; i--) {
       if (route[i] in this.loaders) {
         return {
@@ -77,6 +79,11 @@ export class AuditInterceptor implements NestInterceptor {
   }
 
   private readonly loaders = {
+    me: (id: string) =>
+      this.prisma.user.findUnique({
+        where: { id },
+        select: { name: true, timezone: true, mutedNotifications: true, emailNotifications: true, dueReminders: true },
+      }),
     projects: (id: string) => this.prisma.project.findUnique({ where: { id } }),
     tasks: (id: string) =>
       this.prisma.task.findUnique({
@@ -102,7 +109,5 @@ export class AuditInterceptor implements NestInterceptor {
         },
       }),
     invitations: (id: string) => this.prisma.organizationInvitation.findUnique({ where: { id } }),
-    domains: (id: string) => this.prisma.customDomain.findUnique({ where: { id } }),
-    attachments: (id: string) => this.prisma.attachment.findUnique({ where: { id } }),
   };
 }
