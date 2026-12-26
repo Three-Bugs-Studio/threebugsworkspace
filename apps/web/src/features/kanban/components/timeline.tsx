@@ -6,45 +6,30 @@ import { Button, cn, EmptyState, Segmented } from '@threebugs/ui';
 import { dayIn } from '@threebugs/utils';
 import { useFormats, useMe } from '@/features/auth';
 import { COLUMNS } from '../columns';
+import { useBarDrag } from '../hooks/use-bar-drag';
+import { TaskDates, toDate, toDay } from '../timeline-days';
+import { TimelineBar } from './timeline-bar';
 
-const DAY = 24 * 60 * 60 * 1000;
 const ROW = 44;
 /** Width of one day in pixels. */
 const SCALES = { Day: 40, Week: 14, Month: 5 };
-
-/** Days are whole numbers here, counted from 1970. */
-const toDay = (date: Date | string) => Math.floor(new Date(date).getTime() / DAY);
-const toDate = (day: number) => new Date(day * DAY);
-const toText = (day: number) => toDate(day).toISOString().slice(0, 10);
-
-type Edge = 'move' | 'start' | 'end';
-interface Dates {
-  startDate?: string;
-  dueDate?: string;
-}
-interface Drag {
-  id: string;
-  edge: Edge;
-  fromX: number;
-  days: number;
-}
 
 interface TimelineProps {
   tasks: TaskDto[];
   canEdit: boolean;
   onOpen: (task: TaskDto) => void;
   /** Resolves when the new dates are loaded, or the change failed. */
-  onChange: (id: string, dates: Dates) => Promise<unknown>;
+  onChange: (id: string, dates: TaskDates) => Promise<unknown>;
 }
 
+/** All tasks with a date as bars on a calendar, with lines between those that wait for each other. */
 export function Timeline({ tasks, canEdit, onOpen, onChange }: TimelineProps) {
   const formats = useFormats();
   const { data: me } = useMe();
   const [scale, setScale] = useState<keyof typeof SCALES>('Week');
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const wasDragged = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const width = SCALES[scale];
+  const drag = useBarDrag({ width, canEdit, onChange });
 
   const rows = useMemo(
     () =>
@@ -74,45 +59,7 @@ export function Timeline({ tasks, canEdit, onOpen, onChange }: TimelineProps) {
     if (scroller.current) scroller.current.scrollLeft = (today - first - 5) * width;
   }, [width]);
 
-  /** Where a bar is right now, also while it is dragged. */
-  const place = (row: (typeof rows)[number]) => {
-    const days = drag?.id === row.task.id ? drag.days : 0;
-    if (!drag || days === 0) return row;
-    return {
-      ...row,
-      start: drag.edge === 'end' ? row.start : drag.edge === 'move' ? row.start + days : Math.min(row.start + days, row.end),
-      end: drag.edge === 'start' ? row.end : drag.edge === 'move' ? row.end + days : Math.max(row.end + days, row.start),
-    };
-  };
-
-  const handleDown = (event: React.PointerEvent, id: string) => {
-    wasDragged.current = false;
-    if (!canEdit || drag || event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const edge = ((event.target as HTMLElement).dataset.edge ?? 'move') as Edge;
-    setDrag({ id, edge, fromX: event.clientX, days: 0 });
-  };
-  const handleMove = (event: React.PointerEvent, id: string) => {
-    if (drag?.id !== id || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    const days = Math.round((event.clientX - drag.fromX) / width);
-    if (days !== 0) wasDragged.current = true;
-    if (days !== drag.days) setDrag({ ...drag, days });
-  };
-  const handleUp = async (row: (typeof rows)[number]) => {
-    if (drag?.id !== row.task.id) return;
-    const { start, end } = place(row);
-    if (start !== row.start || end !== row.end) {
-      const { startDate, dueDate } = row.task;
-      await onChange(row.task.id, {
-        // Moving a task with one date must not give it a second one.
-        startDate: drag.edge !== 'move' || startDate ? toText(start) : undefined,
-        dueDate: drag.edge !== 'move' || dueDate ? toText(end) : undefined,
-      }).catch(() => undefined);
-    }
-    setDrag(null);
-  };
-
-  const placed = rows.map(place);
+  const placed = rows.map(drag.place);
   const lines = placed.flatMap(({ task, start }, index) =>
     (task.dependencies ?? []).flatMap(({ dependsOnTaskId, dependsOnTask }) => {
       const from = placed.findIndex((row) => row.task.id === dependsOnTaskId);
@@ -185,38 +132,18 @@ export function Timeline({ tasks, canEdit, onOpen, onChange }: TimelineProps) {
                     </g>
                   ))}
                 </svg>
-                {rows.map((row, index) => {
-                  const { task, start, end } = placed[index];
-                  const waiting = task.dependencies?.filter(({ dependsOnTask }) => dependsOnTask?.status !== TaskStatus.DONE);
-                  return (
-                    <button
-                      key={task.id}
-                      type="button"
-                      title={`${task.title}: ${formats.day(toDate(start))} – ${formats.day(toDate(end))}`}
-                      aria-label={`${task.title}, ${formats.day(toDate(start))} to ${formats.day(toDate(end))}${
-                        waiting?.length ? `, waits for ${waiting.map(({ dependsOnTask }) => dependsOnTask?.title).join(', ')}` : ''
-                      }`}
-                      onPointerDown={(event) => handleDown(event, task.id)}
-                      onPointerMove={(event) => handleMove(event, task.id)}
-                      onPointerUp={() => handleUp(row)}
-                      onPointerCancel={() => setDrag(null)}
-                      onClick={() => !wasDragged.current && onOpen(task)}
-                      className={cn(
-                        'absolute h-6 rounded-md',
-                        COLUMNS.find(({ id }) => id === task.status)?.color,
-                        canEdit && 'cursor-grab touch-none active:cursor-grabbing',
-                      )}
-                      style={{ left: (start - first) * width + 1, width: (end - start + 1) * width - 2, top: index * ROW + 10 }}
-                    >
-                      {canEdit && width * (end - start + 1) >= 24 && (
-                        <>
-                          <span data-edge="start" className="absolute inset-y-0 left-0 w-2 cursor-ew-resize" />
-                          <span data-edge="end" className="absolute inset-y-0 right-0 w-2 cursor-ew-resize" />
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
+                {rows.map((row, index) => (
+                  <TimelineBar
+                    key={row.task.id}
+                    row={row}
+                    first={first}
+                    width={width}
+                    top={index * ROW + 10}
+                    canEdit={canEdit}
+                    drag={drag}
+                    onOpen={onOpen}
+                  />
+                ))}
               </div>
             </div>
           </div>
