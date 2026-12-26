@@ -11,9 +11,10 @@ A workspace for software studios and their clients: projects, tasks, approvals, 
 - Unit tests: `pnpm run test`
 - End-to-end tests: `pnpm --filter @threebugs/api build`, then `pnpm --filter @threebugs/api test:e2e`.
   They need `E2E_DATABASE_URL`, a throwaway Postgres with all migrations applied.
+- Browser tests: `pnpm --filter @threebugs/web test:browser`, after `pnpm run build`, with the same database
 - Known holes in packages: `pnpm run audit:prod`. `SECURITY.md` says what to do about one.
 
-CI runs lint, types, the audit and both kinds of tests. Run them before you push.
+CI runs lint, types, the audit and all tests. Run them before you push.
 
 ## Workflow
 Every bigger change has a folder in `intent/` with three files, written in this order:
