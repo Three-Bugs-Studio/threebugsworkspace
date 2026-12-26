@@ -126,6 +126,19 @@ Memory was never the limit: at most 90 of 512 MB. These numbers are an estimate.
 4. Let the host send each visitor to the same server (sticky sessions), or allow only WebSockets.
 5. Start the second server, and test with two people on different ones.
 
+### Who keeps the studios apart
+
+Every query filters by `organizationId`, and clients are limited to their projects. PostgreSQL can also check this itself, with row-level security: then a query that forgets the filter finds nothing.
+
+**Decision of December 26, 2026: not now.** We tried it on a throwaway database with 5,000 tasks.
+
+- **It works:** a query without a filter returned no row of the other studio.
+- **It costs:** the time to wait for the database doubles, from 2.6 to 5.4 ms for five queries at once, because each query needs its own small transaction. The processor works 10 to 20% more, and it is what limits our server first.
+- **It is a lot of work:** 265 places in 41 files use the database. Logins, reminders and payments must see all studios. Comments, notifications and other tables do not know their studio.
+- **We have another guard:** `apps/api/test/separation.e2e-spec.ts` tries every endpoint as a stranger from another studio, also endpoints that are added later.
+
+**We look at it again when** a customer demands it in a contract, somebody else gets direct access to the database, or a mistake gets past that test.
+
 ---
 
 ## 6. Migration Path to Microservices

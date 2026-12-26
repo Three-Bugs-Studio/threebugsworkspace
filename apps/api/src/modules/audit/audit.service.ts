@@ -4,6 +4,8 @@ import { AuditLogPageDto } from '@threebugs/types';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { AuditFilterDto } from './dto/audit-filter.dto';
 
+/** Stands where the person would be. */
+const SYSTEM = 'system';
 const PAGE_SIZE = 50;
 const EXPORT_CHUNK = 500;
 const COLUMNS = ['createdAt', 'actorEmail', 'ip', 'action', 'method', 'path', 'changes'] as const;
@@ -22,6 +24,13 @@ export class AuditService {
 
   async record(entry: Omit<Prisma.AuditLogUncheckedCreateInput, 'changes'> & { changes: object }): Promise<void> {
     await this.prisma.auditLog.create({ data: { ...entry, changes: entry.changes as Prisma.InputJsonObject } });
+  }
+
+  /** A change that no person made. The path says what it is about. */
+  async recordSystem(organizationId: string, action: string, path: string, changes: object): Promise<void> {
+    await this.attempt(() =>
+      this.record({ organizationId, actorId: SYSTEM, actorEmail: SYSTEM, method: 'SYSTEM', path, action, changes }),
+    );
   }
 
   /** The change itself is already saved, so a failing log must not make it look like it failed. */

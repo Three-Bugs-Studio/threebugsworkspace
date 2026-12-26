@@ -42,8 +42,9 @@ export default function PrivacyPage() {
             find the problem.
           </li>
           <li>
-            <strong>A log of changes:</strong> who changed what and when, with the IP address. It helps a studio find
-            mistakes and misuse.
+            <strong>A log of logins and changes:</strong> who logged in, who changed what and when, with the IP
+            address. Also when somebody tried your account with a wrong password. It helps a studio find mistakes and
+            misuse.
           </li>
         </ul>
       </LegalSection>
@@ -54,7 +55,7 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <strong>The studio you work with</strong> sees what you do in its workspace. Its owner can read the log of
-            changes.
+            logins and changes.
           </li>
           <li>
             <strong>Clients</strong> see only the projects they were invited to, and no internal tasks or team chat.
@@ -88,6 +89,14 @@ export default function PrivacyPage() {
           We keep your data as long as your account exists. When a studio removes you, you lose access to its
           projects, but your account and what you wrote there stay.
         </p>
+        <p>Some things are deleted by themselves, once a day:</p>
+        <ul>
+          <li>Entries in the log of logins and changes after 12 months.</li>
+          <li>Notifications after 90 days.</li>
+          <li>Invitations 30 days after they were used, taken back or ran out.</li>
+          <li>Logins and links from our emails when they run out.</li>
+        </ul>
+        <p>Projects, tasks, comments, tickets and chat messages are not deleted by age.</p>
         <p>
           When you delete your account, we erase your name, email address, picture, password and logins at once. What
           you wrote stays for the studio under the name "Deleted person". If somebody typed your name into a text, it

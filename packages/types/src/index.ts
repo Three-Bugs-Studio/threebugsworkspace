@@ -108,6 +108,18 @@ export interface OrganizationSettingsDto {
   weekStartsOn: number;
 }
 
+/** How many days a session of the team can last. */
+export const SESSION_DAYS = [1, 7, 30] as const;
+export type SessionDays = (typeof SESSION_DAYS)[number];
+
+/** The rules that an owner sets for the team. */
+export interface StudioPoliciesDto {
+  /** Then people log in again, also when they were active. Empty: no limit. */
+  sessionDays: SessionDays | null;
+  /** Only addresses of these domains can join the team, such as studio.com. Empty: any address. */
+  emailDomains: string[];
+}
+
 export const LOCALES = ['en-US', 'en-GB', 'vi-VN', 'de-DE', 'fr-FR', 'ja-JP'] as const;
 
 /** The logged-in user with their own settings. */

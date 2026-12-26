@@ -5,6 +5,8 @@ import { SsoDto, UserRole } from '@threebugs/types';
 import { SsoConnection } from '@threebugs/database';
 import { env } from '../../core/env';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { AuditService, LoginLogService, Visit } from '../audit';
+import { assertMayJoinTeam } from '../workspace/studio-rules';
 import { AuthService } from './auth.service';
 import { SaveSsoDto } from './dto/sso.dto';
 import { AuthTokenResult } from './types';
@@ -44,6 +46,8 @@ export class SsoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
+    private readonly audit: AuditService,
+    private readonly loginLog: LoginLogService,
   ) {}
 
   async get(organizationId: string): Promise<SsoDto> {
@@ -88,14 +92,16 @@ export class SsoService {
     return this.createSaml(await this.getConnection(organizationId)).getAuthorizeUrlAsync(state, {});
   }
 
-  async finish(organizationId: string, SAMLResponse: string): Promise<AuthTokenResult> {
+  async finish(organizationId: string, SAMLResponse: string, visit: Visit): Promise<AuthTokenResult> {
     const connection = await this.getConnection(organizationId);
     const { profile } = await this.createSaml(connection).validatePostResponseAsync({ SAMLResponse });
     if (!profile || profile.issuer !== connection.issuer) {
       throw new ForbiddenException('The answer comes from another identity provider');
     }
     const user = await this.findOrCreateUser(connection, profile);
-    return this.auth.issueTokens(user, new Date(Date.now() + connection.sessionHours * HOUR));
+    const result = await this.auth.issueTokens(user, new Date(Date.now() + connection.sessionHours * HOUR));
+    await this.loginLog.succeeded(user, 'company login', visit);
+    return result;
   }
 
   private async findOrCreateUser(connection: SsoConnection, profile: Profile) {
@@ -113,8 +119,12 @@ export class SsoService {
       }
       const isFixed = user.role === UserRole.OWNER || user.role === UserRole.CLIENT;
       if (isFixed || !role || user.role === role) return user;
-      return this.prisma.user.update({ where: { id: user.id }, data: { role } });
+      const changed = await this.prisma.user.update({ where: { id: user.id }, data: { role } });
+      const changes = { role: { from: user.role, to: role } };
+      await this.audit.recordSystem(organizationId, 'changeRole', `/organizations/members/${user.id}`, changes);
+      return changed;
     }
+    await assertMayJoinTeam(this.prisma, organizationId, { email, role: role ?? UserRole.MEMBER });
     const workspace = await this.prisma.workspace.findFirst({
       where: { organizationId },
       orderBy: { createdAt: 'asc' },

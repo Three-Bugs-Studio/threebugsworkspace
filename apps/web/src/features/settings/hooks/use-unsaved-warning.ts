@@ -7,7 +7,7 @@ const LEAVING = 'a[href], [data-leaves-page]';
 const askToLeave = () =>
   confirm({
     title: 'Leave without saving?',
-    text: 'The name you typed is not saved yet.',
+    text: 'What you changed is not saved yet.',
     action: 'Leave',
     cancel: 'Stay',
   });

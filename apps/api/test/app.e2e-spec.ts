@@ -1808,6 +1808,13 @@ describe('API', () => {
           // Nobody is locked out, whatever happens to the payment.
           expect((await call('GET', '/projects', { as: milo })).status).toBe(200);
         }
+        const changes = await db.auditLog.findMany({
+          where: { organizationId: nora.user.organizationId, action: 'changePlan', actorId: 'system' }, orderBy: { createdAt: 'asc' },
+        });
+        // Only the four real changes, not the messages that changed nothing.
+        expect(changes.slice(-4).map((entry) => (entry.changes as any).plan)).toEqual([
+          { from: 'FREE', to: 'PRO' }, { from: 'PRO', to: 'FREE' }, { from: 'FREE', to: 'PRO' }, { from: 'PRO', to: 'FREE' },
+        ]);
         expect((await call('GET', '/auth/me', { as: milo })).body.plan).toBe('FREE');
         expect((await call('GET', '/billing', { as: milo })).status).toBe(403);
         expect((await call('POST', '/billing/portal', { as: nora })).body.url).toContain('customer-portal.paddle.com');
@@ -2148,6 +2155,14 @@ describe('API', () => {
       await db.auditLog.create({ data: { ...old, organizationId: zoe.user.organizationId, changes: {} } });
       await db.auditLog.create({
         data: { ...old, organizationId: zoe.user.organizationId, actorId: zoe.user.id, actorEmail: zoe.user.email, changes: { email: { to: old.actorEmail } } },
+      });
+      // A studio that invited them once. They never joined, and the invitation is deleted by age.
+      const stranger = await db.organization.create({ data: { name: 'Stranger', slug: `stranger-${run}` } });
+      await db.auditLog.create({
+        data: {
+          ...old, organizationId: stranger.id, actorId: 'someone', actorEmail: 'someone@example.com',
+          action: 'inviteMember', changes: { email: { to: dan.user.email } },
+        },
       });
       const known = await db.task.findFirstOrThrow({ where: { organizationId: zoe.user.organizationId } });
       await db.taskActivity.create({ data: { taskId: known.id, field: 'assignee', to: `dan-${run}` } });

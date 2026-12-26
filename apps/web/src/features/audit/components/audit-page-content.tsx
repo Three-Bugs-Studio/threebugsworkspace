@@ -86,7 +86,7 @@ function AuditLog() {
 
   return (
     <>
-      <PageHeader label="Studio" title="Audit log" description="Who changed what in your studio. Nobody can edit it. Only the address of a person who deletes their account is erased.">
+      <PageHeader label="Studio" title="Audit log" description="Who logged in and who changed what in your studio. Nobody can edit it. Entries are deleted after 12 months, and the address of a person who deletes their account is erased.">
         <Button type="button" variant="secondary" isLoading={download.isPending} onClick={() => download.mutate(filter)}>
           Download CSV
         </Button>
@@ -133,7 +133,10 @@ function AuditLog() {
                 <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
                   <p className="min-w-0 break-words text-sm">
                     <span className="font-medium">{describeAction(entry.action)}</span>{' '}
-                    <span className="text-text-muted">by {entry.actorEmail}</span>
+                    <span className="text-text-muted">
+                      {/* Whoever tried is unknown. The address only says which account it was. */}
+                      {entry.action === 'failedLogin' ? 'to the account of' : 'by'} {entry.actorEmail}
+                    </span>
                   </p>
                   <p className="text-xs text-text-muted">{formats.dateTime(entry.createdAt)}</p>
                 </div>

@@ -9,6 +9,7 @@ import { DeleteStudioSection } from './delete-studio-section';
 import { EmailSection } from './email-section';
 import { NotificationSection } from './notification-section';
 import { ProfileSection } from './profile-section';
+import { SecuritySection } from './security-section';
 import { SessionsSection } from './sessions-section';
 import { SettingsTab, SettingsTabs } from './settings-tabs';
 import { SlackSection } from './slack-section';
@@ -48,6 +49,7 @@ export function SettingsPageContent() {
         {active === 'studio' && me.organization && (
           <>
             <StudioSection settings={me.organization} />
+            {isOwner && <SecuritySection email={me.email} />}
             {isOwner && <DeleteStudioSection me={me} studioName={me.organization.name} />}
           </>
         )}

@@ -10,6 +10,7 @@ import { databaseUrl, ENDPOINTS_FOLDER, findFreePort, startApi, waitUntilRunning
 /** The only endpoints that answer without a login. Add one here only on purpose. */
 const PUBLIC = [
   'GET /health',
+  'GET /health/ready',
   'POST /auth/register',
   'POST /auth/login',
   'POST /auth/refresh',

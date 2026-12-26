@@ -85,7 +85,7 @@ export class SsoController {
       if (!state || state !== body.RelayState) {
         throw new ForbiddenException('The login was started in another browser');
       }
-      setAuthCookies(res, await this.sso.finish(organizationId, String(body.SAMLResponse)));
+      setAuthCookies(res, await this.sso.finish(organizationId, String(body.SAMLResponse), req));
     } catch (err: any) {
       // The person sees a page, not JSON. The reason is for whoever sets it up.
       this.logger.warn(`Company login of ${organizationId} failed: ${err.message}`);

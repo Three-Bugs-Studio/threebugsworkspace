@@ -244,6 +244,7 @@ When a payment fails, the studio keeps its plan while Paddle tries again. When P
 ## When to start paying
 
 - **Before real clients depend on it:** the smallest paid plan of Render, so the API no longer sleeps. Render says not to use the free plan for production.
+- **From that day on, measure it:** [SERVICE-LEVELS.md](SERVICE-LEVELS.md) says what to enter at a service that watches the app.
 - **Before you earn money with it:** Vercel Pro, because the free plan is for non-commercial use only.
 
 Plans and prices were checked in December 2026. Look at the page of each service before you decide.

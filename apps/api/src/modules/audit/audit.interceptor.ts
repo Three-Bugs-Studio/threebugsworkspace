@@ -10,6 +10,9 @@ import { SKIP_AUDIT_KEY } from './skip-audit.decorator';
 
 type Actor = Pick<JwtPayload, 'email' | 'organizationId'> & { id: string };
 
+/** Addresses that end like this are about the own studio, so they need no id. */
+const OF_STUDIO = ['settings', 'policies', 'sso'] as const;
+
 /** Writes every successful change to the audit log. */
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
@@ -63,6 +66,8 @@ export class AuditInterceptor implements NestInterceptor {
     const path = request.path.split('/');
     // The own profile has no id in its URL. With the old name in the log, deleting the account finds it everywhere.
     if (route.at(-1) === 'me') return { loader: 'me' as const, id: request.user?.sub };
+    const ofStudio = OF_STUDIO.find((word) => word === route.at(-1));
+    if (ofStudio) return { loader: ofStudio, id: request.user?.organizationId ?? undefined };
     for (let i = route.length - 1; i >= 0; i--) {
       if (route[i] in this.loaders) {
         return {
@@ -84,6 +89,14 @@ export class AuditInterceptor implements NestInterceptor {
         where: { id },
         select: { name: true, timezone: true, mutedNotifications: true, emailNotifications: true, dueReminders: true },
       }),
+    settings: (id: string) =>
+      this.prisma.organization.findUnique({
+        where: { id },
+        select: { name: true, locale: true, currency: true, timezone: true, weekStartsOn: true },
+      }),
+    policies: (id: string) =>
+      this.prisma.organization.findUnique({ where: { id }, select: { sessionDays: true, emailDomains: true } }),
+    sso: (id: string) => this.prisma.ssoConnection.findUnique({ where: { organizationId: id } }),
     projects: (id: string) => this.prisma.project.findUnique({ where: { id } }),
     tasks: (id: string) =>
       this.prisma.task.findUnique({
