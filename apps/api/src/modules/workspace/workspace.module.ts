@@ -8,11 +8,12 @@ import { DeleteStudioService } from './delete-studio.service';
 import { WorkspaceController } from './workspace.controller';
 import { InvitationService } from './invitation.service';
 import { MembersService } from './members.service';
+import { PoliciesService } from './policies.service';
 
 @Module({
   imports: [AuthModule, BillingModule, StorageModule],
   controllers: [WorkspaceController],
-  providers: [InvitationService, MembersService, DeleteStudioService, MailService, EventBusService],
+  providers: [InvitationService, MembersService, PoliciesService, DeleteStudioService, MailService, EventBusService],
   exports: [InvitationService],
 })
 export class WorkspaceModule {}
