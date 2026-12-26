@@ -29,6 +29,12 @@ function expiredSession(canRefresh) {
 
 const client = () => new ThreeBugsClient({ baseUrl: 'http://api/' });
 
+test('names the number of a request that failed on our side', async () => {
+  const headers = { 'x-request-id': 'abc123' };
+  globalThis.fetch = async () => new Response('{"message":"Internal server error"}', { status: 500, headers });
+  await assert.rejects(client().projects.list(), /on our side.*abc123/);
+});
+
 test('requests that fail together share one refresh, then succeed', async () => {
   const calls = expiredSession(true);
   const api = client();
