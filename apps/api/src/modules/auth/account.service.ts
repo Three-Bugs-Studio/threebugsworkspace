@@ -32,6 +32,7 @@ const PROFILE = {
   timezone: true,
   mutedNotifications: true,
   emailNotifications: true,
+  dueReminders: true,
 } satisfies Prisma.UserSelect;
 
 /** What people change about their own account. */
@@ -58,7 +59,7 @@ export class AccountService {
       user.organizationId &&
       (await this.prisma.organization.findUnique({
         where: { id: user.organizationId },
-        select: { locale: true, currency: true, timezone: true, weekStartsOn: true },
+        select: { name: true, locale: true, currency: true, timezone: true, weekStartsOn: true },
       }));
     const { passwordHash, ...profile } = user;
     return {
