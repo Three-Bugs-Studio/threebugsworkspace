@@ -2,8 +2,10 @@ import { Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModule
 import { Frequency, RecurringTaskDto, TaskPriority } from '@threebugs/types';
 import { dayIn } from '@threebugs/utils';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { RUNNING_PROJECTS } from '../../core/prisma/visible-projects';
 import { CreateRecurringTaskDto } from './dto/recurring-task.dto';
 import { nextRun } from './next-run';
+import { TaskChecksService } from './task-checks.service';
 import { TasksService } from './tasks.service';
 
 const CHECK_EVERY = 15 * 60 * 1000;
@@ -25,6 +27,7 @@ export class RecurringTasksService implements OnApplicationBootstrap, OnModuleDe
   constructor(
     private readonly prisma: PrismaService,
     private readonly tasks: TasksService,
+    private readonly checks: TaskChecksService,
   ) {}
 
   onApplicationBootstrap() {
@@ -51,7 +54,7 @@ export class RecurringTasksService implements OnApplicationBootstrap, OnModuleDe
     if (!project) {
       throw new NotFoundException('Project not found');
     }
-    await this.tasks.assertAssignable(dto.assigneeId, organizationId);
+    await this.checks.assertAssignable(dto.assigneeId, organizationId);
     const startOn = new Date(dto.startOn);
     const { id } = await this.prisma.recurringTask.create({
       data: {
@@ -82,11 +85,16 @@ export class RecurringTasksService implements OnApplicationBootstrap, OnModuleDe
     await this.prisma.recurringTask.delete({ where: { id } });
   }
 
-  /** Creates the tasks that are due, or only those of one template. */
+  /** Creates the tasks that are due, or only those of one template. A closed project gets none until it is open again. */
   private async runDue(id?: string): Promise<void> {
     const templates = await this.prisma.recurringTask.findMany({
       // It can be tomorrow already in the time zone of a studio.
-      where: { id, isActive: true, nextRunOn: { lte: new Date(Date.now() + DAY) } },
+      where: {
+        id,
+        isActive: true,
+        nextRunOn: { lte: new Date(Date.now() + DAY) },
+        project: RUNNING_PROJECTS,
+      },
       include: { project: { select: { organization: { select: { timezone: true } } } } },
     });
     for (const template of templates) {
