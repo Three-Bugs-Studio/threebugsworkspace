@@ -1,7 +1,9 @@
 import { ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
+import { writeFileSync } from 'fs';
+import { join } from 'path';
 import { PrismaClient } from '@threebugs/database';
-import { databaseUrl, findFreePort, startApi, waitUntilRunning } from './start-api';
+import { databaseUrl, ENDPOINTS_FOLDER, findFreePort, startApi, waitUntilRunning } from './start-api';
 
 // Reads the list of endpoints from the API itself, so that a new one is checked without anyone thinking of it.
 
@@ -113,7 +115,8 @@ describe('every endpoint', () => {
   beforeAll(async () => {
     const port = await findFreePort();
     origin = `http://127.0.0.1:${port}`;
-    api = startApi({ PORT: String(port), THROTTLE_LIMIT: '100000', GITHUB_API_URL: 'http://127.0.0.1:9' });
+    // This test asks every endpoint without looking at the answer, so it does not count as a test of them.
+    api = startApi({ PORT: String(port), THROTTLE_LIMIT: '100000', GITHUB_API_URL: 'http://127.0.0.1:9', ANSWERED_FILE: '' });
     await waitUntilRunning(api);
 
     const { paths } = await (await fetch(`${origin}/api/docs-json`)).json();
@@ -123,6 +126,7 @@ describe('every endpoint', () => {
         return { name: `${method} ${path}`, method, path };
       }),
     );
+    writeFileSync(join(ENDPOINTS_FOLDER, 'all'), endpoints.map(({ name }) => name).join('\n'));
 
     const first = await register('separate-owner');
     owner = first.token;
