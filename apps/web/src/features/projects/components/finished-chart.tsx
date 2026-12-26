@@ -46,7 +46,7 @@ export function FinishedChart({ today }: { today: string }) {
     <DashboardCard
       id="finished"
       title="Finished tasks"
-      index={0}
+      index={1}
       className="md:col-span-2"
       action={
         <Segmented label="Period" options={Object.keys(VIEWS) as (keyof typeof VIEWS)[]} value={view} onChange={setView} />
