@@ -1,8 +1,17 @@
-import { IsIn, IsISO4217CurrencyCode, IsOptional, IsTimeZone, ValidateIf } from 'class-validator';
+import { IsIn, IsISO4217CurrencyCode, IsNotEmpty, IsOptional, IsString, IsTimeZone, MaxLength, ValidateIf } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { LOCALES, OrganizationSettingsDto } from '@threebugs/types';
 
 export class UpdateSettingsDto implements Partial<OrganizationSettingsDto> {
+  @ApiPropertyOptional({ example: 'Acme Studio', description: 'Clients see it in invitations' })
+  @ValidateIf((dto) => dto.name !== undefined)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name?: string;
+
   @ApiPropertyOptional({ enum: LOCALES })
   @ValidateIf((dto) => dto.locale !== undefined)
   @IsIn(LOCALES)
