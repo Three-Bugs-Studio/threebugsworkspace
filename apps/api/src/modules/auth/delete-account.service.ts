@@ -71,10 +71,11 @@ export class DeleteAccountService {
     });
     const oldEmails = own.map(({ actorEmail }) => actorEmail).filter((old) => !taken.some((user) => user.email === old));
     const emails = [...new Set([email, ...oldEmails])];
-    const invitations = await tx.organizationInvitation.findMany({
-      where: { email: { in: emails } },
-      select: { organizationId: true },
-    });
+    // From the log and not from the invitations, because those are deleted much earlier.
+    // shortcut: reads the whole log, add an index when deleting an account gets slow.
+    const invitations = await tx.$queryRaw<{ organizationId: string }[]>`
+      SELECT DISTINCT "organizationId" FROM "tb_audit_logs"
+      WHERE "action" = 'inviteMember' AND lower("changes"->'email'->>'to') = ANY(${emails})`;
     const studios = [...own, ...invitations, { organizationId }].flatMap((row) => row.organizationId ?? []);
     return { emails, names: [...new Set([name, ...oldNames])] as string[], studios: [...new Set(studios)] };
   }
