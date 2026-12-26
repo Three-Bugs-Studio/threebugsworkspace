@@ -4,6 +4,7 @@ import { InvitationStatus, JwtPayload, OrganizationMemberDto, PersonDto, UserRol
 import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { UpdateMemberDto } from './dto';
+import { assertMayJoinTeam } from './studio-rules';
 
 export const MEMBER_ACCESS_CHANGED = 'member.access_changed';
 
@@ -79,6 +80,10 @@ export class MembersService {
       }
       if (actorRole !== UserRole.OWNER && [member.role, data.role].includes(UserRole.OWNER)) {
         throw new ForbiddenException('Only an owner can add, change or remove an owner');
+      }
+      // Otherwise inviting somebody as a client would be a way around the rule.
+      if (member.role === UserRole.CLIENT && typeof data.role === 'string') {
+        await assertMayJoinTeam(tx, organizationId, { email: member.email, role: data.role });
       }
       await tx.user.update({ where: { id: memberId }, data });
       // Tasks can only be assigned to people on the team.
