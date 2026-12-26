@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -16,7 +17,8 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { DeleteStudioService } from './delete-studio.service';
 import { InvitationService } from './invitation.service';
 import { MembersService } from './members.service';
-import { CreateInvitationDto, AcceptInvitationDto, DeleteStudioDto, JoinOrganizationDto, UpdateMemberDto, UpdateSettingsDto } from './dto';
+import { PoliciesService } from './policies.service';
+import { CreateInvitationDto, AcceptInvitationDto, DeleteStudioDto, JoinOrganizationDto, SavePoliciesDto, UpdateMemberDto, UpdateSettingsDto } from './dto';
 import { Tenant } from './decorators';
 import { Roles, Public, CurrentUser, ThrottleAuth } from '../auth/decorators';
 import { setAuthCookies } from '../auth/auth-cookies';
@@ -31,6 +33,7 @@ export class WorkspaceController {
     private invitationService: InvitationService,
     private membersService: MembersService,
     private deleteStudioService: DeleteStudioService,
+    private policiesService: PoliciesService,
     private prisma: PrismaService,
   ) {}
 
@@ -43,6 +46,20 @@ export class WorkspaceController {
       data: { ...dto },
       select: { name: true, locale: true, currency: true, timezone: true, weekStartsOn: true },
     });
+  }
+
+  @Get('policies')
+  @Roles(UserRole.OWNER)
+  @ApiOperation({ summary: 'Show the rules for the team' })
+  async getPolicies(@Tenant() tenant: TenantContext) {
+    return this.policiesService.get(tenant.organizationId);
+  }
+
+  @Put('policies')
+  @Roles(UserRole.OWNER)
+  @ApiOperation({ summary: 'Set how long a session lasts and which addresses can join the team' })
+  async savePolicies(@Tenant() tenant: TenantContext, @Body() dto: SavePoliciesDto) {
+    return this.policiesService.save(tenant.organizationId, dto);
   }
 
   @Get('contents')
