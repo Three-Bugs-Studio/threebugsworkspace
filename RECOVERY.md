@@ -23,7 +23,7 @@ Find your case, and do the steps in order. Times are estimates until we have [pr
 | Free plans, **without the nightly copy** | **Everything, when nobody notices within 6 hours** | One day |
 | First paid plan of Neon and Render | A few minutes, as long as Neon itself still has the data | Two hours |
 
-These are goals for ourselves, not a promise to customers.
+These are goals for ourselves, not a promise to customers. [SERVICE-LEVELS.md](SERVICE-LEVELS.md) says how often the app should be there.
 
 ## The API
 
