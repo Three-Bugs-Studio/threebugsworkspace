@@ -9,6 +9,7 @@ import { JobsModule } from './core/jobs';
 import { PrismaModule } from './core/prisma/prisma.module';
 import { PrismaService } from './core/prisma/prisma.service';
 import { RateLimitStorage } from './core/rate-limit';
+import { RetentionService } from './core/retention';
 import { EventBusService } from './core/event-bus/event-bus.service';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { AuthModule, JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './modules/auth';
@@ -56,6 +57,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
   controllers: [HealthController],
   providers: [
     EventBusService,
+    RetentionService,
     {
       provide: APP_GUARD,
       useClass: CustomThrottlerGuard,
