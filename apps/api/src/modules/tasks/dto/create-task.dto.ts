@@ -1,4 +1,4 @@
-import { ArrayUnique, IsBoolean, IsUUID, IsString, IsNotEmpty, IsEnum, IsOptional, IsArray, IsDateString } from 'class-validator';
+import { ArrayUnique, IsBoolean, IsUUID, IsString, IsNotEmpty, IsEnum, IsOptional, IsArray, IsDateString, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TaskStatus, TaskPriority } from '@threebugs/types';
 
@@ -6,11 +6,13 @@ export class CreateTaskDto {
   @ApiProperty({ example: 'Implement Authentication Middleware', description: 'Title of the task' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(200)
   title: string;
 
   @ApiPropertyOptional({ example: 'Secure REST endpoints using JWT cookies', description: 'Detailed description' })
   @IsOptional()
   @IsString()
+  @MaxLength(10_000)
   description?: string;
 
   @ApiPropertyOptional({ enum: TaskStatus, default: TaskStatus.TODO })
