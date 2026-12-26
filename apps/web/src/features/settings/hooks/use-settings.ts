@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OrganizationSettingsDto, ProfileDto, UpdateProfileInput } from '@threebugs/types';
 import { toast } from '@threebugs/ui';
 import { api } from '@/lib/api';
@@ -32,5 +32,14 @@ export const useUpdateOrganization = () =>
     ...me,
     organization: me.organization && { ...me.organization, ...data },
   }));
+
+export const useStudioContents = () => useQuery({ queryKey: ['studio-contents'], queryFn: api.studio.contents });
+
+/** A full page load after each of these drops everything that was in memory. */
+export const useDeleteAccount = () =>
+  useMutation({ mutationFn: api.auth.deleteMe, onSuccess: () => window.location.assign('/') });
+
+export const useDeleteStudio = () =>
+  useMutation({ mutationFn: api.studio.delete, onSuccess: () => window.location.assign('/dashboard') });
 
 export const useChangeEmail = () => useMutation({ mutationFn: api.auth.changeEmail });
