@@ -17,6 +17,7 @@ describe('Workspace Services', () => {
         findUnique: jest.fn(),
         create: jest.fn(),
       },
+      organization: { findUniqueOrThrow: jest.fn().mockResolvedValue({ emailDomains: [] }) },
       organizationInvitation: {
         create: jest.fn(),
         findMany: jest.fn(),
