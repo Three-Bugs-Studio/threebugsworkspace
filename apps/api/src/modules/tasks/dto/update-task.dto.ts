@@ -1,4 +1,4 @@
-import { ArrayUnique, IsBoolean, IsUUID, IsString, IsOptional, IsEnum, IsDateString } from 'class-validator';
+import { ArrayUnique, IsBoolean, IsUUID, IsString, IsOptional, IsEnum, IsDateString, MaxLength } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { TaskStatus, TaskPriority } from '@threebugs/types';
 
@@ -6,11 +6,13 @@ export class UpdateTaskDto {
   @ApiPropertyOptional({ example: 'Updated Task Title' })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   title?: string;
 
   @ApiPropertyOptional({ example: 'Updated Description' })
   @IsOptional()
   @IsString()
+  @MaxLength(10_000)
   description?: string;
 
   @ApiPropertyOptional({ enum: TaskStatus })
