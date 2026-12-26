@@ -1,8 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
+import { LoginLogService } from '../audit';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { UserRole } from '@threebugs/types';
+
+const visit = { ip: '127.0.0.1', method: 'GET', originalUrl: '/auth/google/callback' };
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -19,6 +22,7 @@ describe('AuthService', () => {
       },
       organization: {
         create: jest.fn(),
+        findUnique: jest.fn(),
       },
       ssoConnection: { findUnique: jest.fn() },
       refreshToken: {
@@ -41,6 +45,7 @@ describe('AuthService', () => {
         AuthService,
         { provide: PrismaService, useValue: prismaService },
         { provide: JwtService, useValue: jwtService },
+        { provide: LoginLogService, useValue: { succeeded: jest.fn(), failed: jest.fn() } },
       ],
     }).compile();
 
@@ -51,13 +56,13 @@ describe('AuthService', () => {
     expect(service).toBeDefined();
   });
 
-  describe('validateOAuthUser', () => {
+  describe('loginWithProvider', () => {
     const profile = { provider: 'google', providerId: 'g-1', email: 'Owner@example.com', name: 'Owner' };
 
     it('should refuse to join an account whose email was never verified', async () => {
       prismaService.user.findUnique.mockResolvedValue({ id: 'squatter', emailVerifiedAt: null, providerId: null });
 
-      await expect(service.validateOAuthUser(profile)).rejects.toThrow('already exists');
+      await expect(service.loginWithProvider(profile, 'Google', visit)).rejects.toThrow('already exists');
       expect(prismaService.user.update).not.toHaveBeenCalled();
     });
 
@@ -66,7 +71,7 @@ describe('AuthService', () => {
       prismaService.user.findUnique.mockResolvedValue(user);
       prismaService.user.update.mockResolvedValue({ ...user, providerId: 'g-1' });
 
-      const result = await service.validateOAuthUser(profile);
+      const result = await service.loginWithProvider(profile, 'Google', visit);
       expect(result.user.id).toBe('u-1');
     });
   });
