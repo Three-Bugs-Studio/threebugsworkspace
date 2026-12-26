@@ -26,6 +26,7 @@
     "@nestjs/throttler": "^6.5.0",
     "@nestjs/websockets": "^10.4.15",
     "@node-saml/node-saml": "5.2.0",
+    "@sentry/node": "^11.29.0",
     "@threebugs/config": "workspace:*",
     "@threebugs/database": "workspace:*",
     "@threebugs/types": "workspace:*",
