@@ -35,6 +35,7 @@ import type {
   DeleteStudioInput,
   ListedProjectDto,
   StudioContentsDto,
+  StudioPoliciesDto,
   MoveTaskInput,
   NotificationPageDto,
   OrganizationInvitationDto,
@@ -169,6 +170,9 @@ export class ThreeBugsClient {
     /** Counts what would be deleted together with the studio. */
     contents: () => this.request<StudioContentsDto>('/organizations/contents'),
     delete: (data: DeleteStudioInput) => this.request<void>('/organizations', 'DELETE', data),
+    policies: () => this.request<StudioPoliciesDto>('/organizations/policies'),
+    savePolicies: (data: StudioPoliciesDto) =>
+      this.request<StudioPoliciesDto>('/organizations/policies', 'PUT', data),
   };
 
   public members = {
