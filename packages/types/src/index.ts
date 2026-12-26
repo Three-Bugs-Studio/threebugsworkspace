@@ -24,19 +24,6 @@ export enum InvitationStatus {
   REVOKED = 'REVOKED',
 }
 
-export enum DomainStatus {
-  PENDING = 'PENDING',
-  ACTIVE = 'ACTIVE',
-  FAILED = 'FAILED',
-}
-
-export enum ScanStatus {
-  PENDING = 'PENDING',
-  CLEAN = 'CLEAN',
-  INFECTED = 'INFECTED',
-  FAILED = 'FAILED',
-}
-
 export enum TaskStatus {
   TODO = 'TODO',
   IN_PROGRESS = 'IN_PROGRESS',
@@ -110,8 +97,9 @@ export interface AuthUserResponse {
   createdAt: Date;
 }
 
-/** How dates, numbers and money look for everyone in the organization. */
+/** The name of the studio, and how dates, numbers and money look for everyone in it. */
 export interface OrganizationSettingsDto {
+  name: string;
   locale: string;
   currency: string;
   /** Empty: everyone sees the time zone of their own device. */
@@ -128,13 +116,33 @@ export interface ProfileDto extends AuthUserResponse {
   hasPassword: boolean;
   mutedNotifications: NotificationType[];
   emailNotifications: NotificationType[];
+  /** One email a day with the own tasks that are due. Clients never get it. */
+  dueReminders: boolean;
   organization: OrganizationSettingsDto | null;
   /** What the studio may use. Without billing on the server it is the biggest plan. */
   plan: Plan;
 }
 
+/** Asked before something that cannot be undone: the password, or the email address of an account without one. */
+export interface ConfirmPersonInput {
+  password?: string;
+  email?: string;
+}
+
+export interface DeleteStudioInput extends ConfirmPersonInput {
+  /** The name of the studio. */
+  name: string;
+}
+
+/** What is deleted together with a studio. */
+export interface StudioContentsDto {
+  projects: number;
+  tasks: number;
+  people: number;
+}
+
 export type UpdateProfileInput = Partial<
-  Pick<ProfileDto, 'name' | 'avatarUrl' | 'timezone' | 'mutedNotifications' | 'emailNotifications'>
+  Pick<ProfileDto, 'name' | 'avatarUrl' | 'timezone' | 'mutedNotifications' | 'emailNotifications' | 'dueReminders'>
 >;
 
 export interface TenantContext {
@@ -181,60 +189,6 @@ export interface OrganizationMemberDto {
   role: UserRole;
   /** Only filled for clients. Everyone else sees all projects. */
   projectIds: string[];
-}
-
-export interface CustomDomainDto extends BaseEntity {
-  organizationId: string;
-  domain: string;
-  verificationToken: string;
-  isVerified: boolean;
-  status: DomainStatus;
-}
-
-export interface AttachmentDto {
-  id: string;
-  organizationId: string;
-  workspaceId?: string | null;
-  projectId?: string | null;
-  uploaderId: string;
-  filename: string;
-  fileKey: string;
-  mimeType: string;
-  sizeBytes: number;
-  publicUrl: string;
-  scanStatus: ScanStatus;
-  scanResult?: string | null;
-  uploadedAt: Date;
-  scannedAt?: Date | null;
-}
-
-export interface InitiateUploadDto {
-  filename: string;
-  mimeType: string;
-  sizeBytes: number;
-  workspaceId?: string;
-  projectId?: string;
-}
-
-export interface PresignedPartUrlDto {
-  partNumber: number;
-  url: string;
-}
-
-export interface UploadPartTag {
-  partNumber: number;
-  etag: string;
-}
-
-export interface CompleteUploadDto {
-  fileKey: string;
-  uploadId: string;
-  parts: UploadPartTag[];
-  filename: string;
-  mimeType: string;
-  sizeBytes: number;
-  workspaceId?: string;
-  projectId?: string;
 }
 
 export interface PersonDto {
@@ -432,6 +386,9 @@ export interface ProjectProgressDto {
   nextDueDate: Date | null;
 }
 
+/** A project in a list, where people want to see how it is going. */
+export type ListedProjectDto = ProjectDto & { progress: ProjectProgressDto };
+
 export interface DashboardDto {
   /** The day it is for the studio, like 2026-01-31. */
   today: string;
@@ -439,7 +396,7 @@ export interface DashboardDto {
   waiting: DashboardTaskDto[];
   waitingTotal: number;
   /** Three of them, the active ones first. */
-  projects: (Pick<ProjectDto, 'id' | 'name' | 'description' | 'status'> & { progress: ProjectProgressDto })[];
+  projects: Pick<ListedProjectDto, 'id' | 'name' | 'description' | 'status' | 'progress'>[];
   /** Tasks of the projects that still run, by status. */
   taskCounts: Record<TaskStatus, number>;
   /** Open tasks with a due date in those projects, the oldest first. At most 500. */
@@ -599,10 +556,10 @@ export interface AddDependencyInput {
   dependsOnTaskId: string;
 }
 
+/** Clients receive this too, so it has no email address. */
 export interface UserPresence {
   userId: string;
   name: string;
-  email: string;
   avatarUrl?: string | null;
   joinedAt: Date;
 }
