@@ -29,15 +29,13 @@ export const envSchema = z.object({
   THROTTLE_TTL: z.string().transform(Number).default('60'),
   THROTTLE_LIMIT: z.string().transform(Number).default('100'),
   THROTTLE_AUTH_LIMIT: z.string().transform(Number).default('5'),
-  // Cloudflare R2 / S3 Storage Config
+  // Cloudflare R2, for the pictures in tickets
   R2_ACCOUNT_ID: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET_NAME: z.string().default('three-bugs-attachments'),
   R2_PUBLIC_DOMAIN: z.string().optional(),
   R2_ENDPOINT: z.string().optional(),
-  R2_REGION: z.string().default('auto'),
-  MAX_FILE_SIZE_BYTES: z.string().transform(Number).default('52428800'), // 50MB
   // Billing. All five or none: without them billing is off and every studio may use everything.
   PADDLE_API_KEY: z.string().optional(),
   PADDLE_WEBHOOK_SECRET: z.string().optional(),
@@ -49,11 +47,6 @@ export const envSchema = z.object({
   PADDLE_API_URL: z.string().optional(),
   SLACK_WEBHOOK_ORIGIN: z.string().default('https://hooks.slack.com'),
   GITHUB_API_URL: z.string().default('https://api.github.com'),
-  S3_ENDPOINT: z.string().optional(),
-  S3_BUCKET: z.string().default('three-bugs-attachments'),
-  S3_REGION: z.string().default('auto'),
-  S3_ACCESS_KEY_ID: z.string().optional(),
-  S3_SECRET_ACCESS_KEY: z.string().optional(),
 }).refine(
   (env) => {
     const settings = [
@@ -69,11 +62,3 @@ export const envSchema = z.object({
 );
 
 export type EnvConfig = z.infer<typeof envSchema>;
-
-export const APP_CONSTANTS = {
-  DEFAULT_PAGE_SIZE: 20,
-  MAX_PAGE_SIZE: 100,
-  MAX_FILE_SIZE_BYTES: 50 * 1024 * 1024, // 50MB
-  SUPPORTED_IMAGE_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
-  SUPPORTED_DOCUMENT_TYPES: ['application/pdf', 'text/plain', 'application/json', 'video/mp4', 'application/zip'],
-};
