@@ -133,39 +133,9 @@ In production the server checks its settings first. A wrong one stops it, and th
 - `SMTP_URL` is set, and does not point to `localhost`.
 - These are set together, or not at all: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`; `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`; all five `PADDLE_` settings.
 
-### When data is lost
+### When something is gone
 
-Less than 6 hours ago: use **Restore** in Neon. Otherwise use a copy:
-
-1. In Neon, create a **new, empty** database. Never restore over the old one, because you may still need it.
-2. Download the newest file from the bucket, and get `backup-key.txt` from your password manager.
-3. Run this in the folder of the project. It needs Docker, and changes nothing when the new database is not empty:
-
-   ```bash
-   RESTORE_DATABASE_URL='<direct address of the new database>' bash scripts/backup/restore.sh <file>.dump.age backup-key.txt
-   ```
-
-4. Delete again what people deleted since the copy. The old database, if it still opens, shows who: `SELECT "id" FROM "tb_users" WHERE "email" LIKE 'deleted-%'`. A studio that is missing in the old `tb_organizations` was deleted too.
-5. Put the new `DATABASE_URL` and `DIRECT_URL` into Render, and wait for the deployment.
-6. Delete `backup-key.txt` and the copy from your computer. Repeat the steps for the role `backup`, because a copy holds no roles.
-
-Everything that happened after the copy is gone. Tell the people whose work it was.
-
-### When a secret leaks
-
-Make a new one at the service, put it into Render, wait for the deployment, then delete the old one at the service. Deleting a secret from a file or a commit is not enough: whoever saw it still has it.
-
-| Secret | Where to replace it | What stops working |
-| :--- | :--- | :--- |
-| `DATABASE_URL`, `DIRECT_URL` | Neon: reset the password of the role | The API, until Render has the new address. Neon has no second password, so do both quickly. |
-| `JWT_SECRET` | Print a new one, see step 3 | Open pages renew their login by themselves. **Every studio must enter Slack and its project connections again**, because this secret also locks their stored keys. Emails and messages that wait for their next try are not sent any more. |
-| `SMTP_URL` | Resend: new API key | Nothing |
-| `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET` | Google or GitHub: new client secret | Nothing |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare: new key for the bucket | Picture links of the last hour |
-| `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` | Paddle: new key, or a new notification address | Nothing, when the old one is deleted last |
-| `API_DOCS_PASSWORD` | Choose a new one | Nothing |
-
-If somebody had `JWT_SECRET`, they could log in as anyone. If somebody had `DATABASE_URL`, they could read everything. In both cases, look at the audit log and tell the people whose data it is.
+[RECOVERY.md](RECOVERY.md) says what to do when the API, the website, data, the domain or an account is gone, and when a secret leaks.
 
 ### When a message did not arrive
 

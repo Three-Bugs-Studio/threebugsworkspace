@@ -35,3 +35,6 @@ favicon_io_threebugs/
 
 # Copies of the database. Encrypted, but never for a public repository.
 backups/
+
+# Pictures and recordings of failed browser tests
+apps/web/test-results/

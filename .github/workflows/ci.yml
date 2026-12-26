@@ -57,6 +57,40 @@ jobs:
           pnpm --filter @threebugs/api build
           pnpm --filter @threebugs/api test:e2e
 
+  # A real browser on the built website and API.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: *postgres
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Build Everything
+        run: pnpm run build
+
+      - name: Install the Browser
+        run: pnpm --filter @threebugs/web exec playwright install --with-deps --only-shell chromium
+
+      - name: Run Browser Tests
+        run: |
+          pnpm --filter @threebugs/database deploy:migrate
+          pnpm --filter @threebugs/web test:browser
+
+      # Only made-up people and projects are in them.
+      - name: Keep Pictures and Recordings of Failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests
+          path: apps/web/test-results
+          retention-days: 7
+
   # New migrations must be in order, and the server that still runs during the update must work with them.
   migrations:
     if: github.event_name == 'pull_request'
@@ -88,7 +122,7 @@ jobs:
   # The only check that GitHub requires before a merge. It fails when one of the others did.
   validate:
     if: always()
-    needs: [checks, migrations]
+    needs: [checks, browser, migrations]
     runs-on: ubuntu-latest
     steps:
       - name: Look at the Other Jobs
