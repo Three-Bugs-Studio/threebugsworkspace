@@ -80,6 +80,7 @@ function AcceptForm({ token, invitation: { email, hasAccount }, isLoggedIn }: Ac
         <Field label="Full name">
           <input
             required
+            maxLength={100}
             autoComplete="name"
             value={name}
             onChange={(event) => setName(event.target.value)}
