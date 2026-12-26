@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy"
       intro="What we save about you, why, and who can see it. In plain words."
-      updated="25 December 2026"
+      updated="26 December 2026"
     >
       <LegalSection title="Who we are">
         <p>
@@ -84,12 +84,24 @@ export default function PrivacyPage() {
           We keep your data as long as your account exists. When a studio removes you, you lose access to its
           projects, but your account and what you wrote there stay.
         </p>
+        <p>
+          When you delete your account, we erase your name, email address, picture, password and logins at once. What
+          you wrote stays for the studio under the name "Deleted person". If somebody typed your name into a text, it
+          stays there too.
+        </p>
+        <p>
+          When an owner deletes a studio, everything in it is erased. Paddle keeps invoices as long as the law asks
+          for it.
+        </p>
+        <p>
+          Our database provider can restore deleted data for 6 hours. After that, it is gone for good.
+        </p>
       </LegalSection>
       <LegalSection title="Your data is yours">
         <p>
-          You can change your name, picture and email address in the settings. To get a copy of your data, or to have
-          your account deleted, write to <ContactLink /> from the email address of your account. If your data belongs
-          to the work of a studio, we may have to ask that studio first.
+          You can change your name, picture and email address in the settings, and delete your account there. An owner
+          can delete the whole studio there too. To get a copy of your data, write to <ContactLink /> from the email
+          address of your account. If your data belongs to the work of a studio, we may have to ask that studio first.
         </p>
       </LegalSection>
       <LegalSection title="Changes">
