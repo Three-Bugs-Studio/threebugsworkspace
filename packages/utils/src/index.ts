@@ -1,3 +1,5 @@
+export * from './safe-event';
+
 /** Two names get the same slug only when they differ in nothing but capitals and spaces. Works in every language. */
 export function slugify(text: string): string {
   return text.normalize().toLowerCase().trim().replace(/\s+/g, '-');
