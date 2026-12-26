@@ -158,7 +158,7 @@ export class SlackService {
       where: { organizationId, role: { in: [UserRole.OWNER, UserRole.ADMIN] } },
       select: { email: true },
     });
-    const text = `Slack did not accept ${MAX_FAILURES} messages in a row (${error}), so the messages were switched off.\n\nConnect it again here:\n${env.FRONTEND_URL}/settings\n`;
+    const text = `Slack did not accept ${MAX_FAILURES} messages in a row (${error}), so the messages were switched off.\n\nConnect it again here:\n${env.FRONTEND_URL}/settings?tab=connections\n`;
     for (const { email } of people) {
       await this.mail
         .send(email, 'Slack messages were switched off', text)
