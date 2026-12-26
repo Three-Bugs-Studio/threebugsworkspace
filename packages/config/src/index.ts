@@ -1,5 +1,20 @@
 import { z } from 'zod';
 
+/** For settings that only work together. */
+const allOrNone = (...settings: (string | undefined)[]) => settings.every(Boolean) || !settings.some(Boolean);
+
+/** Like https://app.example.com, without a path or a slash at the end. Anything else breaks links and logins. */
+const isPublicAddress = (address: string) => {
+  try {
+    const { protocol, origin } = new URL(address);
+    return protocol === 'https:' && origin === address;
+  } catch {
+    return false;
+  }
+};
+
+const isThisComputer = (address: string) => /^\w+:\/\/([^@/]*@)?(localhost|127\.0\.0\.1|\[::1\])(:|\/|\?|$)/i.test(address);
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.string().transform(Number).default('4000'),
@@ -34,7 +49,6 @@ export const envSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET_NAME: z.string().default('three-bugs-attachments'),
-  R2_PUBLIC_DOMAIN: z.string().optional(),
   R2_ENDPOINT: z.string().optional(),
   // Billing. All five or none: without them billing is off and every studio may use everything.
   PADDLE_API_KEY: z.string().optional(),
@@ -47,18 +61,39 @@ export const envSchema = z.object({
   PADDLE_API_URL: z.string().optional(),
   SLACK_WEBHOOK_ORIGIN: z.string().default('https://hooks.slack.com'),
   GITHUB_API_URL: z.string().default('https://api.github.com'),
-}).refine(
-  (env) => {
-    const settings = [
+}).superRefine((env, context) => {
+  // The messages never show a value, because it can be a secret.
+  const demand = (isRight: boolean, message: string) => {
+    if (!isRight) context.addIssue({ code: z.ZodIssueCode.custom, message });
+  };
+
+  demand(
+    allOrNone(
       env.PADDLE_API_KEY,
       env.PADDLE_WEBHOOK_SECRET,
       env.PADDLE_PRICE_STARTER,
       env.PADDLE_PRICE_PRO,
       env.PADDLE_PRICE_UNLIMITED,
-    ];
-    return settings.every(Boolean) || !settings.some(Boolean);
-  },
-  'Set all of PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET and the three PADDLE_PRICE_ settings, or none',
-);
+    ),
+    'Set all of PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET and the three PADDLE_PRICE_ settings, or none',
+  );
+  demand(allOrNone(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET), 'Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or none');
+  demand(allOrNone(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET), 'Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or none');
+  demand(
+    allOrNone(env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_KEY, env.R2_ACCOUNT_ID || env.R2_ENDPOINT),
+    'Set R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_ACCOUNT_ID, or none',
+  );
+
+  // On your own computer the addresses are http://localhost.
+  if (env.NODE_ENV !== 'production') return;
+  const rule = 'must be like https://app.example.com in production, without a path or a slash at the end';
+  demand(isPublicAddress(env.FRONTEND_URL), `FRONTEND_URL ${rule}`);
+  demand(isPublicAddress(env.API_URL), `API_URL ${rule}`);
+  demand(
+    env.ALLOWED_ORIGINS.split(',').every((origin) => isPublicAddress(origin.trim())),
+    `ALLOWED_ORIGINS ${rule}, with commas between several`,
+  );
+  demand(!isThisComputer(env.SMTP_URL), 'SMTP_URL must not point to this computer in production');
+});
 
 export type EnvConfig = z.infer<typeof envSchema>;
