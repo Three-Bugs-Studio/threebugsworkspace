@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { BillingDto, BillingPreviewDto, JwtPayload, PaidPlan, Plan, PlanChoice, PLANS } from '@threebugs/types';
 import { env } from '../../core/env';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -7,7 +7,7 @@ import { ProjectsService } from '../projects/application/projects.service';
 import { CouponsService } from './coupons.service';
 import { CustomersService } from './customers.service';
 import { PaddleClient, PaddleRefusal } from './paddle.client';
-import { SubscriptionPreview, Totals, Transaction } from './paddle.types';
+import { Subscription, SubscriptionPreview, Totals, Transaction } from './paddle.types';
 import { itemsFor } from './plan-prices';
 import { isRunning, SubscriptionStateService } from './subscription-state.service';
 
@@ -38,6 +38,8 @@ const assertPaid = (status: string | null) => {
 /** Starts and changes the subscription of a studio. */
 @Injectable()
 export class SubscriptionService {
+  private readonly logger = new Logger(SubscriptionService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly paddle: PaddleClient,
@@ -107,6 +109,25 @@ export class SubscriptionService {
     );
     // Paddle also sends a message, but the page should show the new plan right away.
     await this.state.sync(paddleCustomerId!);
+  }
+
+  /** For a studio that is about to be deleted. Asks Paddle what there is, because the saved state can be old. */
+  async cancelForGood(organizationId: string): Promise<void> {
+    const { paddleCustomerId } = await this.getOrganization(organizationId);
+    if (!paddleCustomerId) return;
+    try {
+      const query = new URLSearchParams({ customer_id: paddleCustomerId });
+      const subscriptions = await this.paddle.request<Subscription[]>('GET', `/subscriptions?${query}`);
+      for (const { id } of subscriptions.filter(({ status }) => status !== 'canceled')) {
+        await this.paddle.request('POST', `/subscriptions/${id}/cancel`, { effective_from: 'immediately' });
+      }
+      await this.customers.release(paddleCustomerId);
+    } catch (err: any) {
+      this.logger.error(`Could not cancel the subscription of studio ${organizationId}: ${err.message}`);
+      throw new ServiceUnavailableException(
+        'The subscription could not be cancelled, so nothing was deleted. Please try again.',
+      );
+    }
   }
 
   /** For a running subscription. It counts from the next invoice on. */
