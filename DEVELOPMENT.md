@@ -91,6 +91,16 @@ Starts the built API on a real Postgres and proves that two organizations cannot
 pnpm --filter @threebugs/api build
 E2E_DATABASE_URL=postgresql://... pnpm --filter @threebugs/api test:e2e
 ```
+A complete run also fails when an endpoint has no test in which it answers well.
+
+### Browser Tests
+Use the built website and API like a visitor, in a real browser. They need the same kind of database, and ports 3000 and 4000 must be free:
+```bash
+pnpm --filter @threebugs/web exec playwright install --only-shell chromium
+pnpm run build
+E2E_DATABASE_URL=postgresql://... pnpm --filter @threebugs/web test:browser
+```
+Failed steps are in `apps/web/test-results`. In CI, download them from the page of the run.
 
 ### Migrations
 CI runs both checks for pull requests. The second one takes some minutes when there is a new migration, and needs an empty database:
@@ -119,7 +129,7 @@ docs(architecture): update domain boundary diagram
   - Linting (`pnpm run lint`)
   - Typechecking (`pnpm run typecheck`)
   - Unit Testing (`pnpm run test`)
-  - End-to-End Testing on a real Postgres
+  - End-to-End Testing on a real Postgres, and in a real browser
   - Known holes in packages (`pnpm run audit:prod`), also every Monday
   - Migrations: in order, and the old server works with them
 - **Production Deployment**:
