@@ -102,6 +102,17 @@ Today one server does everything. That is on purpose: it is cheap, and simple to
 
 **Not ready:** live updates. Rooms, and who is online, are in the memory of one server. With two, people on different servers would not see each other's changes until they reload. The general limit also counts on each server alone, which is fine.
 
+**How many people one server carries.** Measured on December 26, 2026, with `bash scripts/load/run.sh`: a studio with 100 projects and 5,000 tasks, and people who each open the dashboard, the projects or a board about every 10 seconds.
+
+| Size of the API | Pages stay under a second for | With more people |
+| :--- | :--- | :--- |
+| Free plan of Render (0.1 processors) | 25 people at the same time | With 50, half of the pages take 2 seconds, and some 5 |
+| Smallest paid plan (0.5 processors) | 100 people at the same time, the most we tried | Not measured |
+
+Memory was never the limit: at most 90 of 512 MB. These numbers are an estimate. The database ran on the same fast computer, so the real app is slower, and nobody used live updates or uploads. "At the same time" means working right now, not having an account.
+
+**So:** take the smallest paid plan before 25 people work at the same time, and measure again before 100.
+
 **Signs that one server is not enough**, measured over a normal working day:
 
 - The log shows answers that often take longer than a second (`ms`), while the database is fast.
