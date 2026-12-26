@@ -41,6 +41,8 @@ export const envSchema = z.object({
   // The header with the address of the visitor, such as cf-connecting-ip. Only behind a proxy that always sets it
   // itself: otherwise anyone can send it and get around the limits.
   CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
+  // Where errors are reported. Without it, nothing is sent anywhere.
+  SENTRY_DSN: z.string().url('SENTRY_DSN must be an address').optional(),
   THROTTLE_TTL: z.string().transform(Number).default('60'),
   THROTTLE_LIMIT: z.string().transform(Number).default('100'),
   THROTTLE_AUTH_LIMIT: z.string().transform(Number).default('5'),
