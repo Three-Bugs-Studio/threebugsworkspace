@@ -82,7 +82,7 @@ export class NotificationsService {
     ]);
     const { title, path } = describe({ task, ticket, idea });
     const subject = `${actor.name} ${EMAIL_TEXT[type]} "${title}"`;
-    const text = `${subject}\n\nOpen it here:\n${env.FRONTEND_URL}${path}\n\nYou can switch these emails off in your settings:\n${env.FRONTEND_URL}/settings\n`;
+    const text = `${subject}\n\nOpen it here:\n${env.FRONTEND_URL}${path}\n\nYou can switch these emails off in your settings:\n${env.FRONTEND_URL}/settings?tab=notifications\n`;
     for (const { email } of to) {
       this.mail
         .send(email, subject, text)
