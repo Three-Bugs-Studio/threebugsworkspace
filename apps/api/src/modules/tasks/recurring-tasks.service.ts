@@ -1,13 +1,16 @@
 import { Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { Frequency, RecurringTaskDto, TaskPriority } from '@threebugs/types';
 import { dayIn } from '@threebugs/utils';
+import { JobsService } from '../../core/jobs';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { RUNNING_PROJECTS } from '../../core/prisma/visible-projects';
+import { CreateTaskDto } from './dto/create-task.dto';
 import { CreateRecurringTaskDto } from './dto/recurring-task.dto';
 import { nextRun } from './next-run';
 import { TaskChecksService } from './task-checks.service';
 import { TasksService } from './tasks.service';
 
+const CREATE_TASK = 'create-recurring-task';
 const CHECK_EVERY = 15 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const FIELDS = {
@@ -19,6 +22,13 @@ const FIELDS = {
   isActive: true,
 } as const;
 
+interface DueTask {
+  organizationId: string;
+  projectId: string;
+  creatorId: string;
+  task: CreateTaskDto;
+}
+
 @Injectable()
 export class RecurringTasksService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(RecurringTasksService.name);
@@ -28,7 +38,12 @@ export class RecurringTasksService implements OnApplicationBootstrap, OnModuleDe
     private readonly prisma: PrismaService,
     private readonly tasks: TasksService,
     private readonly checks: TaskChecksService,
-  ) {}
+    private readonly jobs: JobsService,
+  ) {
+    jobs.define<DueTask>(CREATE_TASK, async ({ organizationId, projectId, creatorId, task }) => {
+      await this.tasks.createTask(organizationId, projectId, creatorId, task);
+    });
+  }
 
   onApplicationBootstrap() {
     const check = () => this.runDue().catch((err) => this.logger.error(`Recurring tasks failed: ${err.message}`));
@@ -85,7 +100,7 @@ export class RecurringTasksService implements OnApplicationBootstrap, OnModuleDe
     await this.prisma.recurringTask.delete({ where: { id } });
   }
 
-  /** Creates the tasks that are due, or only those of one template. A closed project gets none until it is open again. */
+  /** Saves a job for each task that is due, or only those of one template. A closed project gets none until it is open again. */
   private async runDue(id?: string): Promise<void> {
     const templates = await this.prisma.recurringTask.findMany({
       // It can be tomorrow already in the time zone of a studio.
@@ -103,30 +118,25 @@ export class RecurringTasksService implements OnApplicationBootstrap, OnModuleDe
       if (nextRunOn > new Date(today)) continue;
 
       const next = nextRun(template.frequency as Frequency, template.startOn, new Date(today));
-      // Moving the date first makes sure that only one server creates the task.
-      // shortcut: a crash right here skips one task, create it in the same transaction when that matters.
-      const { count } = await this.prisma.recurringTask.updateMany({
-        where: { id: template.id, nextRunOn, isActive: true },
-        data: { nextRunOn: next },
+      const task: CreateTaskDto = {
+        title: template.title,
+        description: template.description ?? undefined,
+        assigneeId: template.assigneeId ?? undefined,
+        priority: template.priority as TaskPriority,
+        isInternal: template.isInternal,
+        dueDate: today,
+      };
+      // The date and the job in one step: a server that dies in between loses neither.
+      await this.prisma.$transaction(async (tx) => {
+        // Moving the date first makes sure that only one server saves the job.
+        const { count } = await tx.recurringTask.updateMany({
+          where: { id: template.id, nextRunOn, isActive: true },
+          data: { nextRunOn: next },
+        });
+        if (count > 0) await this.jobs.save<DueTask>(tx, CREATE_TASK, [{ organizationId, projectId, creatorId, task }]);
       });
-      if (count === 0) continue;
-      try {
-        await this.tasks.createTask(organizationId, projectId, creatorId, {
-          title: template.title,
-          description: template.description ?? undefined,
-          assigneeId: template.assigneeId ?? undefined,
-          priority: template.priority as TaskPriority,
-          isInternal: template.isInternal,
-          dueDate: today,
-        });
-      } catch (err: any) {
-        this.logger.error(`Recurring task ${template.id} failed, it is tried again later: ${err.message}`);
-        await this.prisma.recurringTask.updateMany({
-          where: { id: template.id, nextRunOn: next },
-          data: { nextRunOn },
-        });
-      }
     }
+    if (templates.length > 0) this.jobs.start();
   }
 
   /** The first day of the rhythm that is not in the past. */
