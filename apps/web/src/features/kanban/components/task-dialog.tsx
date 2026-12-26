@@ -2,8 +2,7 @@
 
 import React, { useState } from 'react';
 import { TaskDto, TaskPriority, TaskStatus, UserRole } from '@threebugs/types';
-import { Button, checkboxStyles, closeDialog, confirm, Dialog, ErrorMessage, Field, inputStyles, toast } from '@threebugs/ui';
-import { COLUMNS } from '../columns';
+import { Button, closeDialog, confirm, Dialog, ErrorMessage, toast } from '@threebugs/ui';
 import {
   TaskFormValues,
   useDeleteTask,
@@ -12,11 +11,10 @@ import {
   useProjectPeople,
   useUpdateTask,
 } from '../hooks/use-tasks';
-import { LabelChip } from './label-chip';
-import { PRIORITY_LABELS } from './task-card';
 import { TaskApproval } from './task-approval';
 import { TaskComments } from './task-comments';
 import { TaskDependencies } from './task-dependencies';
+import { TaskFormFields } from './task-form-fields';
 import { TaskHistory } from './task-history';
 
 interface TaskDialogProps {
@@ -40,6 +38,7 @@ const toFormValues = (status: TaskStatus, task?: TaskDto): TaskFormValues => ({
   labelIds: task?.labels?.map(({ id }) => id) ?? [],
 });
 
+/** Shows one task with its talk and history, or an empty form for a new one. */
 export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskDialogProps) {
   const create = useCreateTask(projectId);
   const update = useUpdateTask(projectId, task?.id ?? '');
@@ -56,22 +55,6 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
   // Until the list is there, the select still needs an option for the current person.
   const assignees = task?.assignee && people.length === 0 ? [task.assignee] : team;
   const isBusy = save.isPending || remove.isPending;
-
-  const bind = (name: Exclude<keyof TaskFormValues, 'isInternal' | 'labelIds'>) => ({
-    value: values[name],
-    onChange: (
-      event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
-    ) => setValues((current) => ({ ...current, [name]: event.target.value })),
-    className: inputStyles,
-  });
-
-  const toggleLabel = (id: string) =>
-    setValues((current) => ({
-      ...current,
-      labelIds: current.labelIds.includes(id)
-        ? current.labelIds.filter((labelId) => labelId !== id)
-        : [...current.labelIds, id],
-    }));
 
   const close = (message: string) => {
     onClose();
@@ -108,86 +91,7 @@ export function TaskDialog({ projectId, task, status, readOnly, onClose }: TaskD
     >
       {task && <TaskApproval projectId={projectId} task={task} isClient={readOnly} />}
       <form onSubmit={handleSubmit} className="space-y-4">
-        <fieldset disabled={readOnly} className="space-y-4">
-          <Field label="Title">
-            <input required pattern=".*\S.*" title="Write a title" {...bind('title')} />
-          </Field>
-          <Field label="Description">
-            <textarea rows={4} {...bind('description')} />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Status">
-              <select {...bind('status')}>
-                {COLUMNS.map(({ id, label }) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Priority">
-              <select {...bind('priority')}>
-                {Object.values(TaskPriority).map((priority) => (
-                  <option key={priority} value={priority}>
-                    {PRIORITY_LABELS[priority]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Assigned to">
-              <select {...bind('assigneeId')}>
-                <option value="">Nobody</option>
-                {assignees.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Start date">
-              <input type="date" max={values.dueDate} {...bind('startDate')} />
-            </Field>
-            <Field label="Due date">
-              <input type="date" min={values.startDate} {...bind('dueDate')} />
-            </Field>
-          </div>
-          {!readOnly && labels.length > 0 && (
-            <fieldset>
-              <legend className="mb-1 text-sm font-medium">Labels</legend>
-              <div className="flex flex-wrap gap-x-6">
-                {labels.map((label) => (
-                  <label
-                    key={label.id}
-                    className="flex min-h-11 max-w-full cursor-pointer items-center gap-2 sm:min-h-9 [&>span]:transition-colors [&:has(:checked)>span]:border-brand-orange [&:has(:checked)>span]:bg-brand-orange/15"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={values.labelIds.includes(label.id)}
-                      onChange={() => toggleLabel(label.id)}
-                      className={checkboxStyles}
-                    />
-                    <LabelChip label={label} />
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          {!readOnly && (
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm sm:min-h-9">
-              <input
-                type="checkbox"
-                checked={values.isInternal}
-                onChange={(event) =>
-                  setValues((current) => ({ ...current, isInternal: event.target.checked }))
-                }
-                className={checkboxStyles}
-              />
-              Internal: hide this task from clients
-            </label>
-          )}
-        </fieldset>
+        <TaskFormFields values={values} setValues={setValues} assignees={assignees} labels={labels} readOnly={readOnly} />
         <ErrorMessage error={save.error ?? remove.error ?? peopleError ?? labelsError} />
         <div className="flex flex-wrap justify-end gap-3">
           {task && !readOnly && (
