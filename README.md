@@ -109,6 +109,7 @@ Only the database address and `JWT_SECRET` are required. The other parts are opt
 | Login with GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL` |
 | Real emails | `SMTP_URL`, `MAIL_FROM` |
 | Pictures in tickets | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` (Cloudflare R2) |
+| Error reports | `SENTRY_DSN`, and `NEXT_PUBLIC_SENTRY_DSN` when you build the website |
 | Billing | `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_PRICE_STARTER`, `PADDLE_PRICE_PRO`, `PADDLE_PRICE_UNLIMITED` (all five or none), and `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN` when you build the website |
 
 GitHub repositories, Slack, deployments and company login are connected inside the app. The full list of settings is in [`packages/config/src/index.ts`](packages/config/src/index.ts).
