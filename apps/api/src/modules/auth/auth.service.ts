@@ -1,7 +1,8 @@
 import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
+import { Prisma } from '@threebugs/database';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { RegisterDto, LoginDto } from './dto';
 import { JwtPayload, AuthTokenResult, AuthUserResponse } from './types';
@@ -25,36 +26,55 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const orgSlug = dto.organizationSlug || `org-${Date.now()}`;
-    const wsSlug = dto.workspaceSlug || `ws-${Date.now()}`;
+    const user = await this.createOwner(
+      { email: dto.email.toLowerCase(), name: dto.name, passwordHash, provider: 'local' },
+      dto.studioName,
+    );
 
-    const organization = await this.prisma.organization.create({
+    return this.issueTokens(user);
+  }
+
+  /** For people who are in no studio, such as after a studio removed them. */
+  async startStudio(userId: string): Promise<AuthTokenResult> {
+    const user = await this.prisma.$transaction(async (tx) => {
+      const { name } = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      const studio = await this.createStudio(tx, name);
+      // The condition is checked by the update itself, so two clicks at once make one studio.
+      const { count } = await tx.user.updateMany({ where: { id: userId, organizationId: null }, data: studio });
+      if (count === 0) {
+        throw new ConflictException('You are already in a studio');
+      }
+      return tx.user.findUniqueOrThrow({ where: { id: userId } });
+    });
+    return this.issueTokens(user);
+  }
+
+  /** Creates the account and its studio together: when one fails, neither stays. */
+  private async createOwner(data: Prisma.UserUncheckedCreateInput, studioName?: string) {
+    try {
+      return await this.prisma.$transaction(async (tx) =>
+        tx.user.create({ data: { ...data, ...(await this.createStudio(tx, data.name, studioName)) } }),
+      );
+    } catch (err: any) {
+      // Another request with the same address was faster.
+      if (err?.code === 'P2002') {
+        throw new ConflictException('An account with this email address already exists');
+      }
+      throw err;
+    }
+  }
+
+  /** Returns what makes a user the owner of the new studio. */
+  private async createStudio(tx: Prisma.TransactionClient, ownerName: string, studioName?: string) {
+    const { id, workspaces } = await tx.organization.create({
       data: {
-        name: `${dto.name}'s Organization`,
-        slug: orgSlug,
-        workspaces: {
-          create: {
-            name: 'Default Workspace',
-            slug: wsSlug,
-          },
-        },
+        name: studioName || `${ownerName}'s studio`,
+        slug: `org-${randomUUID()}`,
+        workspaces: { create: { name: 'Default Workspace', slug: `ws-${randomUUID()}` } },
       },
       include: { workspaces: true },
     });
-
-    const user = await this.prisma.user.create({
-      data: {
-        email: dto.email.toLowerCase(),
-        name: dto.name,
-        passwordHash,
-        role: UserRole.OWNER,
-        organizationId: organization.id,
-        workspaceId: organization.workspaces[0]?.id || null,
-        provider: 'local',
-      },
-    });
-
-    return this.issueTokens(user);
+    return { role: UserRole.OWNER, organizationId: id, workspaceId: workspaces[0].id };
   }
 
   async login(dto: LoginDto): Promise<AuthTokenResult> {
@@ -92,29 +112,13 @@ export class AuthService {
     });
 
     if (!user) {
-      const orgSlug = `org-${Date.now()}`;
-      const wsSlug = `ws-${Date.now()}`;
-      const org = await this.prisma.organization.create({
-        data: {
-          name: `${profile.name}'s Org`,
-          slug: orgSlug,
-          workspaces: { create: { name: 'Default Workspace', slug: wsSlug } },
-        },
-        include: { workspaces: true },
-      });
-
-      user = await this.prisma.user.create({
-        data: {
-          email: profile.email.toLowerCase(),
-          name: profile.name,
-          avatarUrl: profile.avatarUrl,
-          provider: profile.provider,
-          providerId: profile.providerId,
-          emailVerifiedAt: new Date(),
-          role: UserRole.OWNER,
-          organizationId: org.id,
-          workspaceId: org.workspaces[0]?.id || null,
-        },
+      user = await this.createOwner({
+        email: profile.email.toLowerCase(),
+        name: profile.name,
+        avatarUrl: profile.avatarUrl,
+        provider: profile.provider,
+        providerId: profile.providerId,
+        emailVerifiedAt: new Date(),
       });
     } else if (!user.emailVerifiedAt) {
       // Whoever registered this address never proved they own it, so their password must not open the real owner's account.
@@ -138,7 +142,7 @@ export class AuthService {
     const stored = await this.prisma.refreshToken.findFirst({ where, include: { user: true } });
     // Each token works once: of two requests racing with the same token, only one deletes the row.
     if (!stored || (await this.prisma.refreshToken.deleteMany({ where })).count === 0) {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthorizedException('Your session has ended. Log in again.');
     }
     return this.issueTokens(stored.user, stored.sessionEndsAt);
   }
@@ -176,6 +180,8 @@ export class AuthService {
     const inAWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const expiresAt = sessionEndsAt && sessionEndsAt < inAWeek ? sessionEndsAt : inAWeek;
 
+    // Old sessions are of no use to anyone, so each new one clears them away.
+    await this.prisma.refreshToken.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } });
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
