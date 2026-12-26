@@ -83,16 +83,7 @@ export class MembersService {
       await tx.user.update({ where: { id: memberId }, data });
       // Tasks can only be assigned to people on the team.
       if (data.organizationId === null || data.role === UserRole.CLIENT) {
-        const tasks = await tx.task.findMany({ where: { organizationId, assigneeId: memberId }, select: { id: true } });
-        await tx.taskActivity.createMany({
-          data: tasks.map(({ id }) => ({ taskId: id, field: 'assignee', from: member.name })),
-        });
-        await tx.task.updateMany({ where: { organizationId, assigneeId: memberId }, data: { assigneeId: null } });
-        await tx.recurringTask.updateMany({
-          where: { organizationId, assigneeId: memberId },
-          data: { assigneeId: null },
-        });
-        await tx.ticket.updateMany({ where: { organizationId, assigneeId: memberId }, data: { assigneeId: null } });
+        await handBackWork(tx, organizationId, member);
       }
       // An older invitation would let them take back what was just changed.
       await tx.organizationInvitation.updateMany({
@@ -102,6 +93,20 @@ export class MembersService {
     });
     this.eventBus.emit(MEMBER_ACCESS_CHANGED, memberId);
   }
+}
+
+/** Nobody is assigned any more to what this person had. The history of each task says so. */
+export async function handBackWork(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  { id: assigneeId, name }: { id: string; name: string },
+) {
+  const where = { organizationId, assigneeId };
+  const tasks = await tx.task.findMany({ where, select: { id: true } });
+  await tx.taskActivity.createMany({ data: tasks.map(({ id }) => ({ taskId: id, field: 'assignee', from: name })) });
+  await tx.task.updateMany({ where, data: { assigneeId: null } });
+  await tx.recurringTask.updateMany({ where, data: { assigneeId: null } });
+  await tx.ticket.updateMany({ where, data: { assigneeId: null } });
 }
 
 /** Makes changes to the people of one organization wait for each other until the transaction ends. */

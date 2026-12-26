@@ -25,8 +25,11 @@ describe('AuthService', () => {
         create: jest.fn(),
         findFirst: jest.fn(),
         updateMany: jest.fn(),
+        deleteMany: jest.fn(),
       },
     };
+
+    prismaService.$transaction = jest.fn((run) => run(prismaService));
 
     jwtService = {
       sign: jest.fn().mockReturnValue('mock-token'),

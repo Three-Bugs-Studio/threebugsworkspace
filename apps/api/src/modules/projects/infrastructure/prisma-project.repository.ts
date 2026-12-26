@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../core/prisma/prisma.service';
+import { activeFirst, getProgress } from '../../../core/prisma/project-progress';
 import { visibleProjects } from '../../../core/prisma/visible-projects';
 import { OPEN_STATUSES, ProjectEntity } from '../domain/project.entity';
 import { IProjectRepository } from './project.repository.interface';
 import { ProjectStatus, TenantContext } from '@threebugs/types';
+import { dayIn } from '@threebugs/utils';
 
 @Injectable()
 export class PrismaProjectRepository implements IProjectRepository {
@@ -40,20 +42,24 @@ export class PrismaProjectRepository implements IProjectRepository {
       ...(search && { name: { contains: search, mode: 'insensitive' as const } }),
     };
 
-    const [rawList, total] = await Promise.all([
-      this.prisma.project.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prisma.project.count({ where }),
-    ]);
+    // The database would sort the statuses in another order, so only the page is loaded in full.
+    const all = await this.prisma.project.findMany({
+      where,
+      select: { id: true, status: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    });
+    const ids = activeFirst(all).slice((page - 1) * limit, page * limit).map(({ id }) => id);
+    const rows = await this.prisma.project.findMany({ where: { id: { in: ids } } });
 
     return {
-      projects: rawList.map((raw: any) => this.mapToDomain(raw)),
-      total,
+      projects: ids.flatMap((id) => rows.find((row) => row.id === id) ?? []).map((raw) => this.mapToDomain(raw)),
+      total: all.length,
     };
+  }
+
+  async getProgress(tenant: TenantContext, projectIds: string[]) {
+    const { timezone } = await this.prisma.organization.findUniqueOrThrow({ where: { id: tenant.organizationId } });
+    return getProgress(this.prisma, tenant, projectIds, new Date(dayIn(new Date(), timezone ?? undefined)));
   }
 
   async countOpen(organizationId: string): Promise<number> {

@@ -1,16 +1,19 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { RepeatIcon, TagIcon, XIcon } from '@phosphor-icons/react/ssr';
+import { RepeatIcon, TagIcon } from '@phosphor-icons/react/ssr';
 import { TaskStatus } from '@threebugs/types';
-import { Button, cn, ErrorMessage, Loading, Segmented } from '@threebugs/ui';
+import { Button, cn, EmptyState, ErrorMessage, Loading, Segmented } from '@threebugs/ui';
+import { useMe } from '@/features/auth';
 import { useKanbanSocket } from '../hooks/use-kanban-socket';
+import { useTaskFilter } from '../hooks/use-task-filter';
 import { useMoveTask, useRescheduleTask, useTasks } from '../hooks/use-tasks';
 import { KanbanBoard } from './kanban-board';
 import { LabelsDialog } from './labels-dialog';
 import { RecurringDialog } from './recurring-dialog';
 import { TaskDialog } from './task-dialog';
+import { TaskFilters } from './task-filters';
 import { Timeline } from './timeline';
 
 const VIEWS = ['Board', 'Timeline'] as const;
@@ -27,25 +30,10 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
   const [view, setView] = useState<(typeof VIEWS)[number]>('Board');
   const [isRecurringOpen, setIsRecurringOpen] = useState(false);
   const [isManagingLabels, setIsManagingLabels] = useState(false);
-  const [filter, setFilter] = useState<string[]>([]);
-
-  // Sorted, so that the filters stay in place when a task moves.
-  const labels = useMemo(
-    () =>
-      [
-        ...new Map(
-          tasks?.flatMap((task) => task.labels ?? []).map((label) => [label.id, label]),
-        ).values(),
-      ].sort((a, b) => a.name.localeCompare(b.name)),
-    [tasks],
-  );
-  const visibleTasks = useMemo(() => {
-    // A label that is on no task any more cannot be switched off, so it must not filter.
-    const active = filter.filter((id) => labels.some((label) => label.id === id));
-    return active.length === 0
-      ? tasks
-      : tasks?.filter((task) => task.labels?.some(({ id }) => active.includes(id)));
-  }, [tasks, labels, filter]);
+  const { data: me } = useMe();
+  // Nothing is assigned to clients, so they have no tasks of their own.
+  const filter = useTaskFilter(tasks, canEdit ? me?.id : undefined);
+  const { visibleTasks } = filter;
 
   if (isPending) {
     return <Loading label="Loading tasks…" />;
@@ -57,10 +45,6 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
 
   const openTask = tasks.find(({ id }) => id === taskId);
   const open = ({ id }: { id: string }) => window.history.pushState(null, '', `?task=${id}`);
-  const toggleFilter = (id: string) =>
-    setFilter((current) =>
-      current.includes(id) ? current.filter((other) => other !== id) : [...current, id],
-    );
 
   return (
     <section aria-label="Tasks" className="space-y-4">
@@ -100,50 +84,7 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
           </div>
         )}
       </div>
-      {labels.length > 0 && (
-        <div
-          role="group"
-          aria-label="Filter by label"
-          className="flex flex-wrap items-center gap-2"
-        >
-          <span className="text-sm text-text-muted">Filter</span>
-          {labels.map((label) => {
-            const isActive = filter.includes(label.id);
-            return (
-              <button
-                key={label.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => toggleFilter(label.id)}
-                className={cn(
-                  'inline-flex h-10 max-w-full items-center gap-2 rounded-full border border-field px-3 text-sm hover:bg-white/5 sm:h-8',
-                  isActive && 'border-brand-orange bg-brand-orange/15',
-                )}
-              >
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: label.color }}
-                />
-                <span className="truncate">{label.name}</span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    '-ml-2 flex w-0 overflow-hidden opacity-0 motion-safe:transition-all',
-                    isActive && 'ml-0 w-3 opacity-100',
-                  )}
-                >
-                  <XIcon weight="bold" className="h-3 w-3 shrink-0" />
-                </span>
-              </button>
-            );
-          })}
-          {filter.length > 0 && (
-            <Button type="button" variant="ghost" size="sm" className="swap" onClick={() => setFilter([])}>
-              Clear
-            </Button>
-          )}
-        </div>
-      )}
+      {tasks.length > 0 && <TaskFilters state={filter} myId={canEdit ? me?.id : undefined} total={tasks.length} />}
       {taskId && !openTask && (
         <p role="status" className="text-sm text-text-muted">
           This task was deleted, or you cannot see it any more.
@@ -151,7 +92,9 @@ export function ProjectTasks({ projectId, canEdit }: { projectId: string; canEdi
       )}
       <ErrorMessage error={move.error ?? reschedule.error} />
       <ErrorMessage error={error} onRetry={() => refetch()} />
-      {view === 'Board' ? (
+      {filter.isActive && visibleTasks.length === 0 ? (
+        <EmptyState title="No task fits" text="Try another word or person, or clear the filter." />
+      ) : view === 'Board' ? (
         <KanbanBoard
           initialTasks={visibleTasks}
           canEdit={canEdit}

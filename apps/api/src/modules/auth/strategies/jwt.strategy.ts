@@ -11,22 +11,15 @@ import { JwtPayload } from '../types';
 export const isFromBefore = (passwordChangedAt: Date | null, issuedAt: number) =>
   passwordChangedAt !== null && issuedAt < Math.floor(passwordChangedAt.getTime() / 1000);
 
+/** The website sends its token as a cookie, other programs send it as a header. */
+export const readAccessToken = (request: Request): string | null =>
+  request.cookies?.['access_token'] || ExtractJwt.fromAuthHeaderAsBearerToken()(request);
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(private readonly prisma: PrismaService) {
     super({
-      jwtFromRequest: ExtractJwt.fromExtractors([
-        (request: Request) => {
-          let token = null;
-          if (request && request.cookies) {
-            token = request.cookies['access_token'];
-          }
-          if (!token) {
-            token = ExtractJwt.fromAuthHeaderAsBearerToken()(request);
-          }
-          return token;
-        },
-      ]),
+      jwtFromRequest: readAccessToken,
       ignoreExpiration: false,
       secretOrKey: env.JWT_SECRET,
     });

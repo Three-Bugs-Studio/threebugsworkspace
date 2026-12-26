@@ -1,8 +1,8 @@
 import React from 'react';
-import type { Icon } from '@phosphor-icons/react';
 
 interface IconCardProps {
-  icon: Icon;
+  /** One of our icons, or the logo of a service. */
+  icon: (props: { className?: string; weight?: 'duotone' }) => React.ReactNode;
   title: string;
   text: string;
 }

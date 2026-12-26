@@ -71,11 +71,10 @@ export class TicketsService {
     }
     const { screenshotId, userAgent, viewport, autoReplySentAt, autoReplyError, ...rest } = ticket;
     // Whoever may open the ticket may see its picture, so the check for clients is already done.
-    const screenshot =
-      screenshotId && (await this.storage.getAttachment(screenshotId, { organizationId: tenant.organizationId }));
+    const screenshotUrl = screenshotId && (await this.storage.getDownloadUrl(screenshotId, tenant.organizationId));
     return {
       ...rest,
-      ...(screenshot && { screenshotUrl: screenshot.presignedDownloadUrl }),
+      ...(screenshotUrl && { screenshotUrl }),
       ...(!tenant.clientId && { details: { userAgent, viewport, autoReplySentAt, autoReplyError } }),
     } as unknown as TicketDetailDto;
   }

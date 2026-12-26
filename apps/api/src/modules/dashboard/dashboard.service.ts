@@ -3,18 +3,8 @@ import { Prisma } from '@threebugs/database';
 import { ApprovalStatus, DashboardDto, JwtPayload, ProjectStatus, TaskStatus, TenantContext, UserRole } from '@threebugs/types';
 import { dayIn } from '@threebugs/utils';
 import { PrismaService } from '../../core/prisma/prisma.service';
-import { visibleProjects, visibleTasks } from '../../core/prisma/visible-projects';
-
-/** Projects somebody works on now come first. */
-const STATUS_ORDER: string[] = [
-  ProjectStatus.ACTIVE,
-  ProjectStatus.PLANNED,
-  ProjectStatus.ON_HOLD,
-  ProjectStatus.COMPLETED,
-  ProjectStatus.ARCHIVED,
-];
-
-const RUNNING: Prisma.ProjectWhereInput = { status: { notIn: [ProjectStatus.COMPLETED, ProjectStatus.ARCHIVED] } };
+import { activeFirst, getProgress } from '../../core/prisma/project-progress';
+import { RUNNING_PROJECTS, visibleProjects, visibleTasks } from '../../core/prisma/visible-projects';
 
 @Injectable()
 export class DashboardService {
@@ -34,7 +24,7 @@ export class DashboardService {
         tenant.clientId
           ? { approval: ApprovalStatus.REQUESTED }
           : {
-              project: RUNNING,
+              project: RUNNING_PROJECTS,
               AND: [
                 {
                   OR: [
@@ -51,7 +41,7 @@ export class DashboardService {
       organizationId,
     };
 
-    const running: Prisma.TaskWhereInput = { AND: [visibleTasks(tenant), { project: RUNNING }], organizationId };
+    const running: Prisma.TaskWhereInput = { AND: [visibleTasks(tenant), { project: RUNNING_PROJECTS }], organizationId };
 
     const [waiting, waitingTotal, projects, counts, due, steps] = await Promise.all([
       this.prisma.task.findMany({
@@ -114,28 +104,13 @@ export class DashboardService {
       select: { id: true, name: true, description: true, status: true },
       orderBy: { createdAt: 'desc' },
     });
-    // Sorting keeps the newest first within a status.
-    const first = all.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)).slice(0, 3);
-    const tasks = await this.prisma.task.findMany({
-      where: { ...visibleTasks(tenant), projectId: { in: first.map(({ id }) => id) } },
-      select: { projectId: true, status: true, dueDate: true },
-    });
-    return first.map((project) => {
-      const own = tasks.filter(({ projectId }) => projectId === project.id);
-      const open = own.filter(({ status }) => status !== TaskStatus.DONE);
-      const dates = open.flatMap(({ dueDate }) => (dueDate ? [dueDate.getTime()] : []));
-      const next = dates.filter((date) => date >= today.getTime());
-      return {
-        ...project,
-        status: project.status as ProjectStatus,
-        progress: {
-          total: own.length,
-          done: own.length - open.length,
-          late: dates.length - next.length,
-          nextDueDate: next.length > 0 ? new Date(Math.min(...next)) : null,
-        },
-      };
-    });
+    const first = activeFirst(all).slice(0, 3);
+    const progressOf = await getProgress(this.prisma, tenant, first.map(({ id }) => id), today);
+    return first.map((project) => ({
+      ...project,
+      status: project.status as ProjectStatus,
+      progress: progressOf(project.id),
+    }));
   }
 
   private async getSteps(organizationId: string) {

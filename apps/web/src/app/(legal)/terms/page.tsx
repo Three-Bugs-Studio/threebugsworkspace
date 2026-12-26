@@ -66,7 +66,7 @@ export default function TermsPage() {
       </LegalSection>
       <LegalSection title="Ending it">
         <p>
-          You can stop at any time. To have your account deleted, write to <ContactLink />. If we ever close the
+          You can stop at any time. You can delete your account, and an owner the whole studio, in the settings. If we ever close the
           service, we will tell you by email first, so that you can save your work.
         </p>
       </LegalSection>

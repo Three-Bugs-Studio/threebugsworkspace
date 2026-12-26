@@ -10,12 +10,13 @@ import { OAuthButtons } from './oauth-buttons';
 export const RegisterForm: React.FC = () => {
   const register = useRegister();
   const [name, setName] = useState('');
+  const [studioName, setStudioName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    register.mutate({ name, email, password });
+    register.mutate({ name, email, password, studioName });
   };
 
   return (
@@ -25,9 +26,19 @@ export const RegisterForm: React.FC = () => {
         <Field label="Full name">
           <input
             required
+            maxLength={100}
             autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            className={inputStyles}
+          />
+        </Field>
+        <Field label="Studio name (optional)" hint="Your clients see it. You can change it later.">
+          <input
+            maxLength={120}
+            autoComplete="organization"
+            value={studioName}
+            onChange={(e) => setStudioName(e.target.value)}
             className={inputStyles}
           />
         </Field>

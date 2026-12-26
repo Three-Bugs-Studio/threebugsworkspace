@@ -1,12 +1,31 @@
-import { Injectable, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { TaskStatus } from '@threebugs/types';
 
+/** Which task waits for which other one. */
 @Injectable()
 export class TaskDependencyService {
   private readonly logger = new Logger(TaskDependencyService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Lets a task wait for another one of the same project. */
+  async link(taskId: string, dependsOnTaskId: string): Promise<void> {
+    await this.assertNoCircularDependency(taskId, dependsOnTaskId);
+    try {
+      await this.prisma.taskDependency.create({ data: { taskId, dependsOnTaskId } });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new ConflictException('This task already waits for that one');
+      }
+      throw err;
+    }
+  }
+
+  /** A link that is already gone is fine. */
+  async unlink(taskId: string, dependsOnTaskId: string): Promise<void> {
+    await this.prisma.taskDependency.deleteMany({ where: { taskId, dependsOnTaskId } });
+  }
 
   /**
    * Validates if adding a dependency (taskId -> dependsOnTaskId) creates a cycle in the DAG.
@@ -74,7 +93,7 @@ export class TaskDependencyService {
       const blockingTitles = uncompletedDependencies.map((dep) => `"${dep.dependsOnTask.title}"`).join(', ');
       this.logger.warn(`Task ${taskId} blocked from completion by unresolved dependencies: ${blockingTitles}`);
       throw new BadRequestException(
-        `Cannot complete task because unresolved dependencies exist: ${blockingTitles}. All antecedent tasks must be marked DONE first.`,
+        `This task still waits for ${blockingTitles}. Finish that first.`,
       );
     }
   }

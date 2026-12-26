@@ -17,12 +17,8 @@ export class RolesGuard implements CanActivate {
       return true;
     }
     const { user } = context.switchToHttp().getRequest<{ user: JwtPayload }>();
-    if (!user || !user.role) {
-      throw new ForbiddenException('User missing required authorization roles');
-    }
-    const hasRole = requiredRoles.includes(user.role);
-    if (!hasRole) {
-      throw new ForbiddenException(`Requires one of roles: ${requiredRoles.join(', ')}`);
+    if (!requiredRoles.includes(user?.role)) {
+      throw new ForbiddenException('You do not have the rights for this. Ask an owner of the studio.');
     }
     return true;
   }

@@ -1,11 +1,6 @@
+/** Two names get the same slug only when they differ in nothing but capitals and spaces. Works in every language. */
 export function slugify(text: string): string {
-  return text
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, '-')
-    .replace(/[^\w\-]+/g, '')
-    .replace(/\-\-+/g, '-');
+  return text.normalize().toLowerCase().trim().replace(/\s+/g, '-');
 }
 
 type DateInput = Date | string;
@@ -28,9 +23,4 @@ export function createFormats({ locale = 'en-US', currency = 'USD', timeZone }: 
     day: (value: DateInput) => day.format(new Date(value)),
     money: (value: number) => money.format(value),
   };
-}
-
-export function truncateText(text: string, length = 100): string {
-  if (text.length <= length) return text;
-  return text.substring(0, length) + '...';
 }

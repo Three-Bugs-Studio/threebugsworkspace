@@ -51,14 +51,14 @@ export class InvitationService {
     const email = dto.email.toLowerCase();
     const existingMember = await this.prisma.user.findFirst({ where: { email, organizationId } });
     if (existingMember) {
-      throw new ConflictException('User is already a member of this organization');
+      throw new ConflictException('This person is already in your studio');
     }
 
     const projectIds = dto.role === UserRole.CLIENT ? (dto.projectIds ?? []) : [];
     await assertOwnProjects(this.prisma, organizationId, projectIds);
 
     const token = randomBytes(24).toString('hex');
-    const invitation = await this.prisma.organizationInvitation.create({
+    const { organization, ...invitation } = await this.prisma.organizationInvitation.create({
       data: {
         organizationId,
         email,
@@ -69,14 +69,14 @@ export class InvitationService {
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         status: InvitationStatus.PENDING,
       },
-      select: PUBLIC_FIELDS,
+      select: { ...PUBLIC_FIELDS, organization: { select: { name: true } } },
     });
 
     try {
       await this.mailService.send(
         email,
-        'You are invited to Three Bugs Workspace',
-        `You are invited to join an organization on Three Bugs Workspace.\n\nOpen this link within 7 days:\n${env.FRONTEND_URL}/invite?token=${token}\n`,
+        `${organization.name} invites you to Three Bugs Workspace`,
+        `${organization.name} invites you to work together on Three Bugs Workspace.\n\nOpen this link within 7 days:\n${env.FRONTEND_URL}/invite?token=${token}\n`,
       );
     } catch (err: any) {
       // Nobody can use an invitation whose email was not sent.
@@ -85,6 +85,11 @@ export class InvitationService {
       throw new ServiceUnavailableException('The invitation email could not be sent. Please try again.');
     }
 
+    // Only the newest link works, so an older one cannot bring back other rights.
+    await this.prisma.organizationInvitation.updateMany({
+      where: { organizationId, email, status: InvitationStatus.PENDING, createdAt: { lt: invitation.createdAt } },
+      data: { status: InvitationStatus.REVOKED },
+    });
     return invitation;
   }
 
@@ -132,7 +137,7 @@ export class InvitationService {
     const user = await this.prisma.$transaction(async (tx) => {
       const { email, role, organizationId, workspaceId, clientProjects } = await this.claimInvitation(tx, dto.token);
       if (await tx.user.findUnique({ where: { email } })) {
-        throw new ConflictException('You already have an account. Log in, then join the organization.');
+        throw new ConflictException('You already have an account. Log in, then open the link again to join.');
       }
       return tx.user.create({
         data: {
@@ -188,6 +193,11 @@ export class InvitationService {
       where: { token },
       include: { organization: { include: { workspaces: true } } },
     });
+    // Whoever joined with one link must not raise their rights with another one.
+    await tx.organizationInvitation.updateMany({
+      where: { organizationId, email, status: InvitationStatus.PENDING },
+      data: { status: InvitationStatus.REVOKED },
+    });
     // A project may have been deleted since the invitation was sent.
     const projects = await tx.project.findMany({
       where: { id: { in: projectIds }, organizationId },
@@ -214,7 +224,7 @@ export class InvitationService {
     const others = { organizationId, id: { not: id } };
     if (await tx.user.count({ where: { ...others, role: UserRole.OWNER } })) return;
     if ((await tx.user.count({ where: others })) || (await tx.project.count({ where: { organizationId } }))) {
-      throw new ConflictException('You are the only owner of your organization. Add another owner before you leave it.');
+      throw new ConflictException('You are the only owner of your studio. Add another owner before you leave it.');
     }
   }
 }

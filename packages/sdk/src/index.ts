@@ -31,6 +31,10 @@ import type {
   IdeaStatus,
   InvitationPreviewDto,
   LabelDto,
+  ConfirmPersonInput,
+  DeleteStudioInput,
+  ListedProjectDto,
+  StudioContentsDto,
   MoveTaskInput,
   NotificationPageDto,
   OrganizationInvitationDto,
@@ -127,7 +131,7 @@ export class ThreeBugsClient {
   }
 
   public auth = {
-    register: (data: { name: string; email: string; password: string }) =>
+    register: (data: { name: string; email: string; password: string; studioName?: string }) =>
       this.request<{ user: AuthUserResponse }>('/auth/register', 'POST', data),
     login: (data: { email: string; password: string }) =>
       this.request<{ user: AuthUserResponse }>('/auth/login', 'POST', data),
@@ -136,6 +140,10 @@ export class ThreeBugsClient {
     logoutEverywhere: () => this.request<void>('/auth/logout-everywhere', 'POST'),
     me: () => this.request<ProfileDto>('/auth/me'),
     updateMe: (data: UpdateProfileInput) => this.request<ProfileDto>('/auth/me', 'PATCH', data),
+    /** Deletes the account for good and ends its sessions. */
+    deleteMe: (data: ConfirmPersonInput) => this.request<void>('/auth/me', 'DELETE', data),
+    /** For people who are in no studio. */
+    startStudio: () => this.request<{ user: AuthUserResponse }>('/auth/me/studio', 'POST'),
     /** Sends a link to the new address. The address changes when it is opened. */
     changeEmail: (data: { email: string; password?: string }) => this.request<void>('/auth/me/email', 'POST', data),
     confirmEmail: (token: string) =>
@@ -150,6 +158,12 @@ export class ThreeBugsClient {
     team: () => this.request<PersonDto[]>('/organizations/team'),
     updateSettings: (data: Partial<OrganizationSettingsDto>) =>
       this.request<OrganizationSettingsDto>('/organizations/settings', 'PATCH', data),
+  };
+
+  public studio = {
+    /** Counts what would be deleted together with the studio. */
+    contents: () => this.request<StudioContentsDto>('/organizations/contents'),
+    delete: (data: DeleteStudioInput) => this.request<void>('/organizations', 'DELETE', data),
   };
 
   public members = {
@@ -181,7 +195,7 @@ export class ThreeBugsClient {
       if (params?.page) query.append('page', params.page.toString());
       if (params?.limit) query.append('limit', params.limit.toString());
       if (params?.search) query.append('search', params.search);
-      return this.request<PaginatedResponse<ProjectDto>>(`/projects?${query.toString()}`);
+      return this.request<PaginatedResponse<ListedProjectDto>>(`/projects?${query.toString()}`);
     },
     getById: (id: string) => this.request<ProjectDto>(`/projects/${id}`),
     create: (data: CreateProjectInput) => this.request<ProjectDto>('/projects', 'POST', data),

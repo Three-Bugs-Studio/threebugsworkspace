@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString, MinLength, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class AcceptInvitationDto {
@@ -10,11 +10,13 @@ export class AcceptInvitationDto {
   @ApiProperty({ example: 'John Doe', description: 'Full name for new user registration' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100)
   name: string;
 
   @ApiProperty({ example: 'SecurePass123!', description: 'Password for new user account' })
   @IsString()
   @IsNotEmpty()
   @MinLength(6)
+  @MaxLength(200)
   password: string;
 }

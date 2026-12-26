@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Patch,
+  Delete,
   Body,
   Req,
   Res,
@@ -17,6 +18,7 @@ import { Response, Request } from 'express';
 import { env } from '../../core/env';
 import { AccountService } from './account.service';
 import { AuthService } from './auth.service';
+import { DeleteAccountService } from './delete-account.service';
 import { clearAuthCookies, setAuthCookies } from './auth-cookies';
 import {
   RegisterDto,
@@ -24,6 +26,7 @@ import {
   RefreshTokenDto,
   AccountTokenDto,
   ChangeEmailDto,
+  ConfirmPersonDto,
   ForgotPasswordDto,
   ResetPasswordDto,
   UpdateProfileDto,
@@ -38,6 +41,7 @@ export class AuthController {
   constructor(
     private authService: AuthService,
     private accountService: AccountService,
+    private deleteAccountService: DeleteAccountService,
   ) {}
 
   @Public()
@@ -81,7 +85,7 @@ export class AuthController {
   ): Promise<Omit<AuthTokenResult, 'refreshToken'>> {
     const refreshToken = req.cookies?.['refresh_token'] || dto.refreshToken;
     if (!refreshToken) {
-      throw new UnauthorizedException('Refresh token missing');
+      throw new UnauthorizedException('Your session has ended. Log in again.');
     }
     const result = await this.authService.refreshToken(refreshToken);
     setAuthCookies(res, result);
@@ -126,6 +130,34 @@ export class AuthController {
   @ApiOperation({ summary: 'Change your own name, picture, time zone and notifications' })
   async updateProfile(@CurrentUser('sub') userId: string, @Body() dto: UpdateProfileDto) {
     return this.accountService.updateProfile(userId, dto);
+  }
+
+  @ThrottleAuth()
+  // An entry would save the address that was just erased.
+  @SkipAudit()
+  @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete your own account for good' })
+  async deleteAccount(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: ConfirmPersonDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.deleteAccountService.delete(userId, dto);
+    clearAuthCookies(res);
+  }
+
+  @Post('me/studio')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Start an own studio, for people who are in none' })
+  async startStudio(
+    @CurrentUser('sub') userId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Omit<AuthTokenResult, 'refreshToken'>> {
+    const result = await this.authService.startStudio(userId);
+    setAuthCookies(res, result);
+    return { accessToken: result.accessToken, user: result.user };
   }
 
   @ThrottleAuth()

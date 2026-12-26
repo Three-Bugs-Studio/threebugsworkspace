@@ -1,31 +1,11 @@
-import { Injectable, Logger, BadRequestException, NotFoundException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  S3Client,
-  CreateMultipartUploadCommand,
-  UploadPartCommand,
-  CompleteMultipartUploadCommand,
-  GetObjectCommand,
-  DeleteObjectCommand,
-  PutObjectCommand,
-} from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../core/prisma/prisma.service';
-import { visibleProjects } from '../../core/prisma/visible-projects';
-import { InitiateUploadDto, CompleteUploadDto } from './dto';
-import { ScanStatus, PresignedPartUrlDto, TenantContext } from '@threebugs/types';
 
-const PROGRAMS = /\.(exe|dll|bat|cmd|sh|vbs|js|msi|com|scr|ps1)$/i;
-const PROGRAM_TYPES = ['application/x-msdownload', 'application/x-sh'];
-
-/** Goes by the name and type only. Nothing looks for viruses, so no file is called clean. */
-function assertNoProgram({ filename, mimeType }: { filename: string; mimeType: string }) {
-  if (PROGRAMS.test(filename) || PROGRAM_TYPES.includes(mimeType)) {
-    throw new BadRequestException('Programs and scripts cannot be uploaded');
-  }
-}
-
+/** Keeps the pictures of tickets in Cloudflare R2. */
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
@@ -51,98 +31,6 @@ export class StorageService {
       credentials: {
         accessKeyId,
         secretAccessKey,
-      },
-    });
-  }
-
-  /**
-   * Initiates Cloudflare R2 multipart upload session
-   */
-  async initiateMultipartUpload(orgId: string, uploaderId: string, dto: InitiateUploadDto) {
-    assertNoProgram(dto);
-    const sanitizedFilename = dto.filename.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const fileKey = `${orgId}/${new Date().getFullYear()}/${new Date().getMonth() + 1}/${randomUUID()}-${sanitizedFilename}`;
-
-    try {
-      const command = new CreateMultipartUploadCommand({
-        Bucket: this.bucketName,
-        Key: fileKey,
-        ContentType: dto.mimeType,
-      });
-
-      const response = await this.s3Client.send(command);
-
-      return {
-        uploadId: response.UploadId,
-        fileKey,
-        bucket: this.bucketName,
-      };
-    } catch (err: any) {
-      this.logger.error(`Failed to initiate Cloudflare R2 multipart upload: ${err.message}`);
-      throw new BadRequestException(`Cloudflare R2 storage error: ${err.message}`);
-    }
-  }
-
-  /**
-   * Generates presigned URLs for uploading multipart chunk parts
-   */
-  async getPresignedPartUrls(orgId: string, fileKey: string, uploadId: string, partsCount: number): Promise<PresignedPartUrlDto[]> {
-    this.assertOwnFileKey(orgId, fileKey);
-    const urls: PresignedPartUrlDto[] = [];
-
-    for (let partNumber = 1; partNumber <= partsCount; partNumber++) {
-      const command = new UploadPartCommand({
-        Bucket: this.bucketName,
-        Key: fileKey,
-        UploadId: uploadId,
-        PartNumber: partNumber,
-      });
-
-      const url = await getSignedUrl(this.s3Client, command, { expiresIn: 900 }); // 15 mins
-      urls.push({ partNumber, url });
-    }
-
-    return urls;
-  }
-
-  /**
-   * Completes Cloudflare R2 multipart upload and saves attachment metadata
-   */
-  async completeMultipartUpload(orgId: string, uploaderId: string, dto: CompleteUploadDto) {
-    this.assertOwnFileKey(orgId, dto.fileKey);
-    assertNoProgram(dto);
-    try {
-      const command = new CompleteMultipartUploadCommand({
-        Bucket: this.bucketName,
-        Key: dto.fileKey,
-        UploadId: dto.uploadId,
-        MultipartUpload: {
-          Parts: dto.parts.map((p) => ({
-            PartNumber: p.partNumber,
-            ETag: p.etag,
-          })),
-        },
-      });
-
-      await this.s3Client.send(command);
-    } catch (err: any) {
-      this.logger.error(`Failed to complete R2 multipart upload for key ${dto.fileKey}: ${err.message}`);
-      throw new BadRequestException(`Failed to complete multipart upload: ${err.message}`);
-    }
-
-    const publicUrl = `${this.publicDomain}/${dto.fileKey}`;
-
-    return this.prisma.attachment.create({
-      data: {
-        organizationId: orgId,
-        workspaceId: dto.workspaceId || null,
-        projectId: dto.projectId || null,
-        uploaderId,
-        filename: dto.filename,
-        fileKey: dto.fileKey,
-        mimeType: dto.mimeType,
-        sizeBytes: dto.sizeBytes,
-        publicUrl,
       },
     });
   }
@@ -178,78 +66,24 @@ export class StorageService {
     });
   }
 
-  /**
-   * Retrieves attachment metadata and generates presigned download URL
-   */
-  async getAttachment(attachmentId: string, tenant: TenantContext) {
-    const attachment = await this.prisma.attachment.findUnique({
-      where: { id: attachmentId },
-    });
-
-    if (!attachment || attachment.organizationId !== tenant.organizationId) {
-      throw new NotFoundException('Attachment not found');
-    }
-    // A client may only open files of a project shared with them.
-    if (
-      tenant.clientId &&
-      !(await this.prisma.project.count({ where: { id: attachment.projectId ?? '', ...visibleProjects(tenant) } }))
-    ) {
-      throw new NotFoundException('Attachment not found');
-    }
-
-    if (attachment.scanStatus === ScanStatus.INFECTED) {
-      throw new ForbiddenException('Access denied: Attachment flagged as INFECTED with malware');
-    }
-
-    const getCommand = new GetObjectCommand({
-      Bucket: this.bucketName,
-      Key: attachment.fileKey,
-    });
-
-    const presignedDownloadUrl = await getSignedUrl(this.s3Client, getCommand, { expiresIn: 3600 }); // 1 hour
-
-    return {
-      ...attachment,
-      presignedDownloadUrl,
-    };
-  }
-
-  /**
-   * Deletes object from Cloudflare R2 and removes record from database
-   */
-  async deleteAttachment(attachmentId: string, orgId: string) {
-    const attachment = await this.prisma.attachment.findUnique({
-      where: { id: attachmentId },
-    });
-
-    if (!attachment || attachment.organizationId !== orgId) {
-      throw new NotFoundException('Attachment not found');
-    }
-
-    await this.deleteFromR2(attachment.fileKey);
-
-    await this.prisma.attachment.delete({
-      where: { id: attachmentId },
-    });
-
-    return { message: 'Attachment deleted successfully' };
-  }
-
-  private assertOwnFileKey(orgId: string, fileKey: string) {
-    if (!fileKey.startsWith(`${orgId}/`)) {
-      throw new NotFoundException('Upload not found');
+  /** One that fails stays in the storage, and the log names it. */
+  async deleteFiles(fileKeys: string[]): Promise<void> {
+    for (const fileKey of fileKeys) {
+      try {
+        await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucketName, Key: fileKey }));
+      } catch (err: any) {
+        this.logger.error(`Delete ${fileKey} by hand, because it failed: ${err.message}`);
+      }
     }
   }
 
-  private async deleteFromR2(fileKey: string) {
-    try {
-      const command = new DeleteObjectCommand({
-        Bucket: this.bucketName,
-        Key: fileKey,
-      });
-      await this.s3Client.send(command);
-    } catch (err: any) {
-      this.logger.error(`Failed to delete object ${fileKey} from R2: ${err.message}`);
+  /** A link that opens the file for an hour. Whoever asks must already have checked that the person may see it. */
+  async getDownloadUrl(attachmentId: string, organizationId: string): Promise<string> {
+    const attachment = await this.prisma.attachment.findFirst({ where: { id: attachmentId, organizationId } });
+    if (!attachment) {
+      throw new NotFoundException('Picture not found');
     }
+    const command = new GetObjectCommand({ Bucket: this.bucketName, Key: attachment.fileKey });
+    return getSignedUrl(this.s3Client, command, { expiresIn: 3600 });
   }
 }

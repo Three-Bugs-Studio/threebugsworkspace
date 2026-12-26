@@ -21,6 +21,7 @@ const storedFiles = new Map<string, { type?: string; content: Buffer }>();
 const services = createFakeServices();
 const plans = new PrismaClient({ datasourceUrl: databaseUrl });
 let apiEnv: Record<string, string>;
+let mailUrl: string;
 let api: ChildProcess;
 let base: string;
 
@@ -52,6 +53,7 @@ const createSmtpSink = () =>
         inBody = true;
         socket.write('354 go\r\n');
       } else {
+        if (/^RCPT TO:<broken/i.test(text)) return void socket.write('550 no such mailbox\r\n');
         socket.write(/^QUIT/i.test(text) ? '221 bye\r\n' : '250 ok\r\n');
       }
     });
@@ -67,6 +69,11 @@ const createFileStore = () =>
       for await (const chunk of request) chunks.push(chunk as Buffer);
       storedFiles.set(path, { type: request.headers['content-type'], content: Buffer.concat(chunks) });
       response.end();
+      return;
+    }
+    if (request.method === 'DELETE') {
+      storedFiles.delete(path);
+      response.writeHead(204).end();
       return;
     }
     const file = storedFiles.get(path);
@@ -128,7 +135,7 @@ describe('API', () => {
 
   beforeAll(async () => {
     smtp = createSmtpSink();
-    const smtpPort = await listen(smtp);
+    mailUrl = `smtp://127.0.0.1:${await listen(smtp)}`;
     const probe = createServer();
     const port = await listen(probe);
     await new Promise((resolve) => probe.close(resolve));
@@ -152,7 +159,7 @@ describe('API', () => {
     api = startApi({
       ...apiEnv,
       PORT: String(port),
-      SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,
+      SMTP_URL: mailUrl,
       R2_ENDPOINT: `http://127.0.0.1:${await listen(files)}`,
       R2_ACCESS_KEY_ID: 'test',
       R2_SECRET_ACCESS_KEY: 'test',
@@ -221,6 +228,63 @@ describe('API', () => {
       for (const { id } of [project.body, other.body]) await call('DELETE', `/projects/${id}`, { as: bob });
     });
 
+    it('takes names in every language, and refuses only the same name', async () => {
+      const create = (name: string) => call('POST', '/projects', { as: bob, body: { name } });
+      const created = [];
+      for (const name of ['Bán hàng', 'Bún hàng', '网站', 'Сайт', 'C++', 'C#']) created.push(await create(name));
+      expect(created.map(({ status }) => status)).toEqual([201, 201, 201, 201, 201, 201]);
+      const again = await create('  bán  HÀNG ');
+      expect([again.status, again.body.message]).toEqual([409, 'You already have a project with this name']);
+      expect((await create('   ')).status).toBe(400);
+      for (const { body } of created) await call('DELETE', `/projects/${body.id}`, { as: bob });
+    });
+
+    it('lists the active projects first, finds them by name, and shows the progress', async () => {
+      const ids: Record<string, string> = {};
+      for (const name of ['Order done', 'Order first', 'Order second']) {
+        ids[name] = (await call('POST', '/projects', { as: bob, body: { name } })).body.id;
+      }
+      await call('PATCH', `/projects/${ids['Order second']}`, { as: bob, body: { status: 'ON_HOLD' } });
+      await call('PATCH', `/projects/${ids['Order done']}`, { as: bob, body: { status: 'COMPLETED' } });
+      const list = async (query: string) => (await call('GET', `/projects?${query}`, { as: bob })).body;
+      const pages = [await list('limit=2&page=1&search=ORDER'), await list('limit=2&page=2&search=ORDER')];
+      expect(pages.map(({ data }) => data.map(({ name }: { name: string }) => name))).toEqual([
+        ['Order first', 'Order second'],
+        ['Order done'],
+      ]);
+      expect(pages[1].meta).toMatchObject({ total: 3, totalPages: 2, hasNextPage: false });
+      expect((await list('search=nowhere')).data).toEqual([]);
+
+      const add = (body: object) => call('POST', `/projects/${ids['Order first']}/tasks`, { as: bob, body });
+      await add({ title: 'late', dueDate: '2020-01-01' });
+      await add({ title: 'later', dueDate: '2099-02-01' });
+      await add({ title: 'next', dueDate: '2099-01-01' });
+      const done = (await add({ title: 'done', dueDate: '2020-01-01' })).body.id;
+      await call('PATCH', `/projects/${ids['Order first']}/tasks/${done}`, { as: bob, body: { status: 'DONE' } });
+      expect((await list('search=first')).data[0].progress).toEqual({ total: 4, done: 1, late: 1, nextDueDate: '2099-01-01T00:00:00.000Z' });
+      expect((await list('search=second')).data[0].progress).toEqual({ total: 0, done: 0, late: 0, nextDueDate: null });
+      for (const id of Object.values(ids)) await call('DELETE', `/projects/${id}`, { as: bob });
+    });
+
+    it('refuses texts that are too long', async () => {
+      const tasks = `/projects/${projectId}/tasks`;
+      const [name, text] = ['x'.repeat(201), 'x'.repeat(10_001)];
+      const answers = await Promise.all([
+        call('POST', '/projects', { as: alice, body: { name } }),
+        call('POST', '/projects', { as: alice, body: { name: 'Long', description: text } }),
+        call('PATCH', `/projects/${projectId}`, { as: alice, body: { name } }),
+        call('PATCH', `/projects/${projectId}`, { as: alice, body: { description: text } }),
+        call('POST', tasks, { as: alice, body: { title: name } }),
+        call('POST', tasks, { as: alice, body: { title: 'Long', description: text } }),
+        call('PATCH', `${tasks}/${taskId}`, { as: alice, body: { title: name } }),
+        call('PATCH', `${tasks}/${taskId}`, { as: alice, body: { description: text } }),
+        call('POST', '/auth/register', { body: { name, email: `long-${run}@example.com`, password: 'correct-horse' } }),
+        call('POST', '/organizations/invitations/accept', { body: { token: 'any', name, password: 'correct-horse' } }),
+      ]);
+      expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 400));
+      expect(answers.every(({ body }) => /must be shorter than or equal to/.test(String(body.message)))).toBe(true);
+    });
+
     it('keeps tasks apart', async () => {
       const tasks = `/projects/${projectId}/tasks`;
       expect((await call('GET', tasks, { as: alice })).body).toHaveLength(1);
@@ -237,11 +301,6 @@ describe('API', () => {
       const task = await call('POST', tasks, { as: bob, body: { title: 'Bob task' } });
       expect((await asBob('POST', `${tasks}/${task.body.id}/dependencies`, { dependsOnTaskId: taskId })).status).toBe(404);
       expect((await asBob('POST', tasks, { title: 'Peek', dependsOnTaskIds: [taskId] })).status).toBe(404);
-    });
-
-    it('does not sign uploads into a foreign folder', async () => {
-      const body = { fileKey: `${alice.user.organizationId}/file.pdf`, uploadId: 'any', partsCount: 1 };
-      expect((await asBob('POST', '/storage/multipart/presign-parts', body)).status).toBe(404);
     });
 
     it('sends live updates only to members', async () => {
@@ -263,7 +322,10 @@ describe('API', () => {
       const joined = new Promise((resolve) => member.socket.on('presence:users', resolve));
       const refused = new Promise((resolve) => outsider.socket.on('exception', resolve));
       const dropped = new Promise((resolve) => stranger.socket.on('disconnect', resolve));
-      await Promise.all([joined, refused, dropped]);
+      const [people] = await Promise.all([joined, refused, dropped]);
+      // Clients are on the same board: they may see who is there, but no addresses.
+      expect(people).toMatchObject([{ name: 'alice' }]);
+      expect(JSON.stringify(people)).not.toContain('@');
 
       const delivered = new Promise((resolve) => member.socket.on('tasks:changed', resolve));
       await call('POST', `/projects/${projectId}/tasks`, { as: alice, body: { title: 'Secret' } });
@@ -474,17 +536,68 @@ describe('API', () => {
 
     it('locks a removed member out at once, also with an older invitation', async () => {
       const email = `nina-${run}@example.com`;
-      const [first, second] = [await invite(email, 'MEMBER'), await invite(email, 'ADMIN')];
-      const nina = await accept('Nina', first);
+      const [first, second] = [await invite(email, 'ADMIN'), await invite(email, 'MEMBER')];
+      // Only the newest link works.
+      expect((await call('POST', '/organizations/invitations/preview', { body: { token: first } })).status).toBe(400);
+      // Before that rule, two could be open at once. Using one closes the other.
+      await plans.organizationInvitation.update({ where: { token: first }, data: { status: 'PENDING' } });
+      const nina = await accept('Nina', second);
+      expect((await call('POST', '/organizations/invitations/join', { as: nina, body: { token: first } })).status).toBe(400);
+      expect((await call('GET', '/auth/me', { as: nina })).body.role).toBe('MEMBER');
 
       expect((await remove(admin, nina)).status).toBe(204);
       expect((await call('GET', '/projects', { as: nina })).status).toBe(403);
-      expect((await call('POST', '/organizations/invitations/join', { as: nina, body: { token: second } })).status).toBe(400);
+      expect((await call('POST', '/organizations/invitations/join', { as: nina, body: { token: first } })).status).toBe(400);
 
       const fresh = await invite(email, 'MEMBER');
       const back = await call('POST', '/organizations/invitations/join', { as: nina, body: { token: fresh } });
       expect(back.status).toBe(200);
       expect((await call('GET', path, { as: nina })).status).toBe(200);
+    });
+  });
+
+  describe('new studios', () => {
+    // Sign-ups are limited per address, and the other tests need theirs.
+    const headers = { 'cf-connecting-ip': '203.0.113.77' };
+
+    it('makes one account and one studio when the form is sent several times at once', async () => {
+      const body = { name: `Race ${run}`, email: `race-${run}@example.com`, password: 'correct-horse' };
+      const answers = await Promise.all([1, 2, 3].map(() => call('POST', '/auth/register', { body, headers })));
+      expect(answers.map(({ status }) => status).sort()).toEqual([201, 409, 409]);
+      expect(await plans.organization.count({ where: { name: { startsWith: body.name } } })).toBe(1);
+    });
+
+    it('signs up many people in the same moment', async () => {
+      const people = Array.from({ length: 5 }, (_, i) => ({ name: `Many ${i}`, email: `many${i}-${run}@example.com`, password: 'correct-horse' }));
+      const answers = await Promise.all(people.map((body) => call('POST', '/auth/register', { body, headers })));
+      expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201, 201]);
+    });
+
+    it('lets a removed person start an own studio, once', async () => {
+      const { body } = await call('POST', '/organizations/invitations', {
+        as: bob,
+        body: { email: `rosa-${run}@example.com`, role: 'CLIENT' },
+      });
+      const token = /token=([0-9a-f]{48})/.exec(mails[mails.length - 1])![1];
+      const name = `Rosa ${run}`;
+      const rosa = toSession(
+        await call('POST', '/organizations/invitations/accept', { headers, body: { token, name, password: 'correct-horse' } }),
+      );
+      expect(body.role).toBe('CLIENT');
+      const start = () => call('POST', '/auth/me/studio', { as: rosa });
+
+      // Who is in a studio stays there.
+      expect((await start()).status).toBe(409);
+      expect((await call('DELETE', `/organizations/members/${rosa.user.id}`, { as: bob })).status).toBe(204);
+
+      const answers = await Promise.all([start(), start()]);
+      expect(answers.map(({ status }) => status).sort()).toEqual([201, 409]);
+      expect(await plans.organization.count({ where: { name: { startsWith: name } } })).toBe(1);
+      const me = (await call('GET', '/auth/me', { as: rosa })).body;
+      expect(me.role).toBe('OWNER');
+      expect(me.organizationId).not.toBe(bob.user.organizationId);
+      expect((await call('POST', '/projects', { as: rosa, body: { name: 'My first' } })).status).toBe(201);
+      expect((await call('POST', '/auth/me/studio')).status).toBe(401);
     });
   });
 
@@ -525,17 +638,23 @@ describe('API', () => {
 
     it('hides internal tasks from clients, also behind a dependency', async () => {
       const link = await call('POST', `${tasks}/${open}/dependencies`, { as: owner, body: { dependsOnTaskId: internal } });
+      const again = await call('POST', `${tasks}/${open}/dependencies`, { as: owner, body: { dependsOnTaskId: internal } });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('This task already waits for that one');
       expect(link.status).toBe(201);
       const list = await call('GET', tasks, { as: client });
       expect(list.body.map(({ id }: { id: string }) => id)).toEqual([open]);
       expect(list.body[0].dependencies).toEqual([]);
       expect(JSON.stringify(list.body)).not.toContain(internal);
+      const progress = async (as: Session) =>
+        (await call('GET', '/projects', { as })).body.data.find(({ id }: { id: string }) => tasks.includes(id)).progress.total;
+      expect([await progress(owner), await progress(client)]).toEqual([2, 1]);
       for (const path of ['comments', 'activity']) {
         expect((await call('GET', `${tasks}/${internal}/${path}`, { as: client })).status).toBe(404);
         expect((await call('GET', `${tasks}/${open}/${path}`, { as: alice })).status).toBe(404);
       }
       expect((await call('POST', `${tasks}/${internal}/comments`, { as: client, body: { body: 'hi' } })).status).toBe(404);
-      expect((await call('GET', '/organizations/domains', { as: client })).status).toBe(403);
+      expect((await call('GET', '/organizations/members', { as: client })).status).toBe(403);
       expect((await call('DELETE', `${tasks}/${open}/dependencies/${internal}`, { as: owner })).status).toBe(200);
     });
 
@@ -788,6 +907,22 @@ describe('API', () => {
 
         await expect(db.auditLog.deleteMany()).rejects.toThrow('The audit log cannot be changed');
         await expect(db.auditLog.updateMany({ data: { action: 'x' } })).rejects.toThrow('The audit log cannot be changed');
+        await expect(db.$executeRaw`TRUNCATE "tb_audit_logs"`).rejects.toThrow('The audit log cannot be changed');
+
+        // Erasing a person must not open a way to change what happened, or who somebody else was.
+        const saved = await db.auditLog.findFirstOrThrow();
+        for (const [person, data] of [
+          [saved.actorId, { action: 'x' }],
+          [saved.actorId, { actorEmail: 'someone@example.com' }],
+          [saved.actorId, { createdAt: new Date(0) }],
+          ['somebody else', { actorEmail: 'deleted account', ip: null }],
+        ] as const) {
+          const change = db.$transaction([
+            db.$executeRaw`SELECT set_config('app.erase_person', ${person}, true)`,
+            db.auditLog.update({ where: { id: saved.id }, data }),
+          ]);
+          await expect(change).rejects.toThrow('The audit log cannot be changed');
+        }
       } finally {
         await db.$disconnect();
       }
@@ -819,7 +954,7 @@ describe('API', () => {
         body: { name: ' Dana D ', timezone: 'Asia/Ho_Chi_Minh', avatarUrl: picture },
       });
       expect(saved.body).toMatchObject({ name: 'Dana D', timezone: 'Asia/Ho_Chi_Minh', avatarUrl: picture, hasPassword: true });
-      expect(saved.body.organization).toEqual({ locale: 'en-US', currency: 'USD', timezone: null, weekStartsOn: 1 });
+      expect(saved.body.organization).toEqual({ name: "dana's studio", locale: 'en-US', currency: 'USD', timezone: null, weekStartsOn: 1 });
       expect(JSON.stringify(saved.body)).not.toContain('passwordHash');
 
       for (const body of [
@@ -830,6 +965,8 @@ describe('API', () => {
         { avatarUrl: 'data:image/svg+xml;base64,AAAA' },
         { mutedNotifications: null },
         { emailNotifications: ['NOPE'] },
+        { dueReminders: 'yes' },
+        { dueReminders: null },
         { role: 'OWNER' },
         { email: 'other@example.com' },
       ]) {
@@ -842,11 +979,40 @@ describe('API', () => {
       });
     });
 
+    it('takes the studio name from the sign-up, and clears old sessions', async () => {
+      const body = { name: 'Newcomer', email: `newcomer-${run}@example.com`, password: 'browser-test-pass', studioName: ' New & Co ' };
+      const newcomer = await call('POST', '/auth/register', { headers: { 'cf-connecting-ip': '203.0.113.78' }, body });
+      expect(newcomer.status).toBe(201);
+      const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+      const { organizationId, id: userId } = newcomer.body.user;
+      expect((await prisma.organization.findUniqueOrThrow({ where: { id: organizationId } })).name).toBe('New & Co');
+      await prisma.refreshToken.updateMany({ where: { userId }, data: { expiresAt: new Date('2026-01-01') } });
+      expect((await login(body.email, body.password)).status).toBe(200);
+      expect(await prisma.refreshToken.count({ where: { userId } })).toBe(1);
+      await prisma.$disconnect();
+    });
+
+    it('names the studio in its invitations', async () => {
+      const saved = await call('PATCH', '/organizations/settings', { as: dana, body: { name: '  Northwind Studio ' } });
+      expect(saved.body.name).toBe('Northwind Studio');
+      expect((await call('GET', '/auth/me', { as: dana })).body.organization.name).toBe('Northwind Studio');
+      const body = { email: `named-${run}@example.com`, role: 'CLIENT' };
+      const invited = await call('POST', '/organizations/invitations', { as: dana, body });
+      expect(invited.status).toBe(201);
+      expect(invited.body).not.toHaveProperty('organization');
+      const mail = mails[mails.length - 1];
+      expect(mail).toContain('Subject: Northwind Studio invites you');
+      const token = /token=([0-9a-f]{48})/.exec(mail)![1];
+      const preview = await call('POST', '/organizations/invitations/preview', { body: { token } });
+      expect(preview.body.organizationName).toBe('Northwind Studio');
+      await call('PATCH', '/organizations/settings', { as: dana, body: { name: "dana's studio" } });
+    });
+
     it('lets only owners and admins change the studio formats', async () => {
       const saved = await call('PATCH', '/organizations/settings', { as: dana, body: { locale: 'vi-VN', currency: 'VND', weekStartsOn: 0 } });
-      expect(saved.body).toEqual({ locale: 'vi-VN', currency: 'VND', timezone: null, weekStartsOn: 0 });
+      expect(saved.body).toEqual({ name: "dana's studio", locale: 'vi-VN', currency: 'VND', timezone: null, weekStartsOn: 0 });
       expect((await call('GET', '/auth/me', { as: alice })).body.organization.locale).toBe('en-US');
-      for (const body of [{ locale: 'xx' }, { currency: 'ABC' }, { currency: null }, { weekStartsOn: 9 }, { slug: 'x' }]) {
+      for (const body of [{ locale: 'xx' }, { currency: 'ABC' }, { currency: null }, { weekStartsOn: 9 }, { slug: 'x' }, { name: ' ' }, { name: null }, { name: 'x'.repeat(121) }]) {
         expect((await call('PATCH', '/organizations/settings', { as: dana, body })).status).toBe(400);
       }
       const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
@@ -1023,9 +1189,7 @@ describe('API', () => {
       const picture = await fetch(screenshotUrl);
       expect(picture.headers.get('content-type')).toBe('image/jpeg');
       expect(Buffer.from(await picture.arrayBuffer()).equals(JPEG)).toBe(true);
-      // The other way to a file must not open it for another client.
-      const { screenshotId } = await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } });
-      expect((await call('GET', `/storage/attachments/${screenshotId}`, { as: clientB })).status).toBe(404);
+      expect((await call('GET', `/tickets/${ticketId}`, { as: clientB })).status).toBe(404);
     });
 
     it('assigns, answers, closes and reopens a ticket', async () => {
@@ -1144,6 +1308,86 @@ describe('API', () => {
       for (const range of ['from=2026-02-02&to=2026-02-01', 'from=2020-01-01&to=2026-01-01', 'from=x&to=y', 'from=2026-02-31&to=2026-03-01']) {
         expect((await call('GET', `/analytics?${range}`, { as: member })).status).toBe(400);
       }
+    });
+
+    it('reminds each person once a day of their own work that is due', async () => {
+      const { organizationId } = owner.user;
+      // A place where it is already after 8:00 and still the same day.
+      const timezone = new Date().getUTCHours() >= 8 ? 'UTC' : 'Asia/Tokyo';
+      const day = (days: number) => {
+        const local = new Date().toLocaleDateString('sv-SE', { timeZone: timezone });
+        return new Date(Date.parse(local) + days * 24 * 3600 * 1000);
+      };
+      const broken = await prisma.user.create({
+        data: { email: `broken-${run}@example.com`, name: 'Broken', role: 'MEMBER', organizationId, timezone, passwordHash: 'x' },
+      });
+      const { workspaceId } = await prisma.project.findUniqueOrThrow({ where: { id: project } });
+      const finished = await prisma.project.create({
+        data: { name: 'Finished', slug: `finished-${run}`, status: 'COMPLETED', organizationId, workspaceId },
+      });
+      const people = [owner, member, client].map(({ user }) => user.id);
+      let number = 9000;
+      const add = (title: string, assigneeId: string, dueDate: Date, more = {}) =>
+        prisma.task.create({
+          data: { title, assigneeId, dueDate, projectId: project, organizationId, workspaceId, number: ++number, position: 1, creatorId: owner.user.id, ...more } as any,
+        });
+      await add('is late', member.user.id, day(-3));
+      await add('is due today', member.user.id, day(0));
+      await add('is due tomorrow', member.user.id, day(1));
+      await add('is due later', member.user.id, day(2));
+      await add('is done', member.user.id, day(0), { status: 'DONE' });
+      await add('is finished', member.user.id, day(0), { projectId: finished.id });
+      for (const id of [owner.user.id, client.user.id, broken.id]) await add('of somebody else', id, day(0));
+      expect((await call('PATCH', '/auth/me', { as: owner, body: { dueReminders: false } })).body.dueReminders).toBe(false);
+      await prisma.user.updateMany({ where: { id: { in: [...people, bob.user.id] } }, data: { timezone, remindedOn: null } });
+
+      const reminders = ({ email }: { email: string }) =>
+        mails.filter((mail) => mail.includes(`To: ${email}`) && mail.includes('These tasks are assigned to you'));
+      // Two servers look at the same time.
+      const servers = [startApi({ PORT: '0', SMTP_URL: mailUrl }), startApi({ PORT: '0', SMTP_URL: mailUrl })];
+      try {
+        await waitFor(async () => reminders(member.user).length > 0);
+        await waitFor(async () => (await prisma.user.findUniqueOrThrow({ where: { id: bob.user.id } })).remindedOn);
+        await waitFor(async () => (await prisma.user.findUniqueOrThrow({ where: { id: broken.id } })).remindedOn);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      } finally {
+        servers.forEach((server) => server.kill());
+      }
+      const [mail, ...second] = reminders(member.user);
+      expect(second).toEqual([]);
+      expect(mail).toContain('Subject: 3 of your tasks are due');
+      expect(mail).toMatch(/Late since .*is late[^]*Today: is due today[^]*Tomorrow: is due tomorrow/);
+      expect(mail).not.toMatch(/due later|is done|is finished|somebody else/);
+      expect(mail).toContain('/settings?tab=notifications');
+      for (const { user } of [owner, client, bob]) expect(reminders(user)).toEqual([]);
+
+      // The next tests count the tasks and the people.
+      await prisma.task.deleteMany({ where: { number: { gt: 9000 }, organizationId } });
+      await prisma.project.delete({ where: { id: finished.id } });
+      await prisma.user.delete({ where: { id: broken.id } });
+      await prisma.user.updateMany({ where: { id: { in: [...people, bob.user.id] } }, data: { timezone: null } });
+    }, 30_000);
+
+    it('creates no recurring tasks in a closed project', async () => {
+      const { id: closing } = (await call('POST', '/projects', { as: owner, body: { name: `Closing ${run}` } })).body;
+      const path = `/projects/${closing}/recurring-tasks`;
+      const template = { title: 'Weekly report', frequency: 'WEEKLY', startOn: today };
+      const { id } = (await call('POST', path, { as: owner, body: template })).body;
+      const count = async () => (await call('GET', `/projects/${closing}/tasks`, { as: owner })).body.length;
+      /** The day has come again, and switching it on makes the server look. */
+      const runAgain = async () => {
+        await prisma.recurringTask.update({ where: { id }, data: { nextRunOn: new Date(today) } });
+        expect((await call('PATCH', `${path}/${id}`, { as: owner, body: { isActive: true } })).status).toBe(204);
+        return count();
+      };
+      expect(await count()).toBe(1);
+      for (const status of ['COMPLETED', 'ARCHIVED']) {
+        expect((await call('PATCH', `/projects/${closing}`, { as: owner, body: { status } })).status).toBe(200);
+        expect(await runAgain()).toBe(1);
+      }
+      expect((await call('PATCH', `/projects/${closing}`, { as: owner, body: { status: 'ACTIVE' } })).status).toBe(200);
+      expect(await runAgain()).toBe(2);
+      expect((await call('DELETE', `/projects/${closing}`, { as: owner })).status).toBeLessThan(300);
     });
 
     it('creates recurring tasks once per day, also with two servers', async () => {
@@ -1784,6 +2028,181 @@ describe('API', () => {
   });
 
   // Last, because it uses up the logins of this minute.
+  describe('deleting for good', () => {
+    const db = new PrismaClient({ datasourceUrl: databaseUrl });
+    const { state } = services;
+    // Sign-ups are limited per address, and the other tests need theirs.
+    const headers = { 'cf-connecting-ip': '203.0.113.99' };
+    const password = 'correct-horse';
+    let dora: Session;
+    let dov: Session;
+    let dan: Session;
+    let dia: Session;
+    let zoe: Session;
+    let tasks: string;
+    let taskId: string;
+
+    const signUp = async (name: string) =>
+      toSession(
+        await call('POST', '/auth/register', {
+          headers,
+          body: { name: `${name}-${run}`, email: `${name}-${run}@example.com`, password, studioName: `Studio ${name}` },
+        }),
+      );
+    const deleteMe = (as: Session, body: object) => call('DELETE', '/auth/me', { as, body });
+    const deleteStudio = (as: Session, body: object) => call('DELETE', '/organizations', { as, body });
+    const tablesWith = async (column?: string) => {
+      const rows = await db.$queryRawUnsafe<{ table_name: string }[]>(
+        `SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name LIKE 'tb_%' ${column ? `AND column_name = '${column}'` : ''}`,
+      );
+      return rows.map(({ table_name }) => table_name);
+    };
+    /** The tables that contain a text anywhere, also inside of lists and logs. */
+    const tablesContaining = async (text: string) => {
+      const found: string[] = [];
+      for (const table of await tablesWith()) {
+        const [{ n }] = await db.$queryRawUnsafe<{ n: number }[]>(
+          `SELECT count(*)::int AS n FROM "${table}" t WHERE row_to_json(t)::text ILIKE '%' || $1 || '%'`,
+          text,
+        );
+        if (n > 0) found.push(table);
+      }
+      return found;
+    };
+    /** How many rows each table has for a studio. */
+    const rowsOf = async (organizationId: string) => {
+      const rows: Record<string, number> = {};
+      for (const table of await tablesWith('organizationId')) {
+        const [{ n }] = await db.$queryRawUnsafe<{ n: number }[]>(
+          `SELECT count(*)::int AS n FROM "${table}" WHERE "organizationId" = $1`,
+          organizationId,
+        );
+        rows[table] = n;
+      }
+      return rows;
+    };
+    const waitFor = async (check: () => boolean) => {
+      for (let i = 0; i < 100 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(check()).toBe(true);
+    };
+
+    beforeAll(async () => {
+      [dora, dov, dan, dia, zoe] = [await signUp('dora'), await signUp('dov'), await signUp('dan'), await signUp('dia'), await signUp('zoe')];
+      const { organizationId } = dora.user;
+      const invitation = { email: dan.user.email, role: 'MEMBER' };
+      expect((await call('POST', '/organizations/invitations', { as: dora, body: invitation })).status).toBe(201);
+      for (const [person, role] of [[dov, 'ADMIN'], [dan, 'MEMBER'], [dia, 'CLIENT']] as const) {
+        await db.user.update({ where: { id: person.user.id }, data: { role, organizationId } });
+      }
+      for (const as of [dora, zoe]) {
+        const project = (await call('POST', '/projects', { as, body: { name: 'Work' } })).body.id;
+        const created = await call('POST', `/projects/${project}/tasks`, { as, body: { title: 'First' } });
+        expect(created.status).toBe(201);
+        if (as !== dora) continue;
+        await db.projectClient.create({ data: { projectId: project, userId: dia.user.id } });
+        [tasks, taskId] = [`/projects/${project}/tasks`, created.body.id];
+      }
+    });
+    afterAll(() => db.$disconnect());
+
+    it('erases a person, and keeps their work for the studio', async () => {
+      await call('PATCH', `${tasks}/${taskId}`, { as: dora, body: { assigneeId: dan.user.id } });
+      expect((await call('POST', `${tasks}/${taskId}/comments`, { as: dan, body: { body: 'Looks good' } })).status).toBe(201);
+      await call('PATCH', '/auth/me', { as: dan, body: { name: `dan-${run} the second` } });
+      // They had another address before, and an earlier studio knows them by it.
+      const old = { actorId: dan.user.id, actorEmail: `old-dan-${run}@example.com`, method: 'POST', path: '/tasks', action: 'create' };
+      await db.auditLog.create({ data: { ...old, organizationId: zoe.user.organizationId, changes: {} } });
+      await db.auditLog.create({
+        data: { ...old, organizationId: zoe.user.organizationId, actorId: zoe.user.id, actorEmail: zoe.user.email, changes: { email: { to: old.actorEmail } } },
+      });
+      const known = await db.task.findFirstOrThrow({ where: { organizationId: zoe.user.organizationId } });
+      await db.taskActivity.create({ data: { taskId: known.id, field: 'assignee', to: `dan-${run}` } });
+      expect(await tablesContaining(`dan-${run}`)).toEqual(expect.arrayContaining(['tb_users', 'tb_audit_logs', 'tb_organization_invitations']));
+
+      expect((await deleteMe(dan, { password: 'wrong' })).status).toBe(400);
+      expect((await deleteMe(dan, { email: dan.user.email })).status).toBe(400);
+      expect((await call('GET', '/auth/me', { as: dan })).status).toBe(200);
+
+      expect((await deleteMe(dan, { password })).status).toBe(204);
+      expect(await tablesContaining(`dan-${run}`)).toEqual([]);
+      expect((await call('POST', '/auth/refresh', { headers: { cookie: dan.cookie } })).status).toBe(401);
+      expect((await call('GET', '/auth/me', { headers: { cookie: dan.cookie } })).status).toBe(401);
+
+      const [task] = (await call('GET', tasks, { as: dora })).body;
+      expect(task.assigneeId).toBeNull();
+      const comments = (await call('GET', `${tasks}/${taskId}/comments`, { as: dora })).body;
+      expect(comments).toEqual([expect.objectContaining({ body: 'Looks good', author: expect.objectContaining({ name: 'Deleted person' }) })]);
+      const entries = await db.auditLog.findMany({ where: { actorId: dan.user.id } });
+      expect(entries.length).toBeGreaterThan(1);
+      expect(entries.every(({ actorEmail, ip }) => actorEmail === 'deleted account' && ip === null)).toBe(true);
+
+      // The address is free again.
+      expect((await signUp('dan')).user.id).not.toBe(dan.user.id);
+    });
+
+    it('asks for the address when there is no password, and keeps the only owner', async () => {
+      await db.user.update({ where: { id: dia.user.id }, data: { passwordHash: null } });
+      expect((await deleteMe(dia, { email: 'dia@example.com' })).status).toBe(400);
+      expect((await deleteMe(dia, { email: ` ${dia.user.email.toUpperCase()} ` })).status).toBe(204);
+      expect(await tablesContaining(dia.user.email)).toEqual([]);
+
+      const refused = await deleteMe(dora, { password });
+      expect([refused.status, refused.body.message]).toEqual([409, expect.stringContaining('only owner')]);
+    });
+
+    it('deletes a studio completely, after its subscription, and nothing of another one', async () => {
+      const { organizationId, id: userId } = dora.user;
+      const contents = await call('GET', '/organizations/contents', { as: dora });
+      expect(contents.body).toEqual({ projects: 1, tasks: 1, people: 2 });
+      const customerId = `ctm_${organizationId}`;
+      await db.organization.update({ where: { id: organizationId }, data: { paddleCustomerId: customerId } });
+      state.customers.push({ id: customerId, email: dora.user.email, custom_data: { organizationId } });
+      const items = [{ quantity: 1, price: { id: 'pri_pro' } }];
+      const subscriptions = ['active', 'paused', 'canceled'].map((status) => ({ id: `sub_${status}`, customer_id: customerId, status, items }));
+      state.subscriptions.push(...subscriptions);
+      // Rows that the database does not connect to the studio, and a file.
+      const fileKey = `${organizationId}/screenshots/1.jpg`;
+      storedFiles.set(`/three-bugs-attachments/${fileKey}`, { content: Buffer.from('x') });
+      await db.attachment.create({
+        data: { organizationId, uploaderId: userId, filename: '1.jpg', fileKey, mimeType: 'image/jpeg', sizeBytes: 1, publicUrl: 'x' },
+      });
+      await db.chatMessage.create({ data: { organizationId, authorId: userId, recipientId: dov.user.id, body: 'Hi' } });
+      await db.chatRead.create({ data: { userId, roomId: dov.user.id, readAt: new Date() } });
+
+      const name = 'Studio dora';
+      expect((await deleteStudio(dov, { name, password })).status).toBe(403);
+      expect((await call('GET', '/organizations/contents', { as: dov })).status).toBe(403);
+      expect((await deleteStudio(dora, { name: 'Studio zoe', password })).status).toBe(400);
+      expect((await deleteStudio(dora, { name, password: 'wrong' })).status).toBe(400);
+      const before = await rowsOf(organizationId);
+      expect(before).toMatchObject({ tb_projects: 1, tb_tasks: 1, tb_chat_messages: 1, tb_attachments: 1 });
+      const zoeBefore = await rowsOf(zoe.user.organizationId);
+
+      state.isCancelBroken = true;
+      const failed = await deleteStudio(dora, { name, password });
+      state.isCancelBroken = false;
+      expect([failed.status, failed.body.message]).toEqual([503, expect.stringContaining('nothing was deleted')]);
+      expect(await rowsOf(organizationId)).toEqual(before);
+
+      await db.user.update({ where: { id: dov.user.id }, data: { role: 'OWNER' } });
+      expect((await deleteStudio(dora, { name, password })).status).toBe(204);
+      expect(subscriptions.map(({ status }) => status)).toEqual(['canceled', 'canceled', 'canceled']);
+      expect(Object.entries(await rowsOf(organizationId)).filter(([, n]) => n > 0)).toEqual([]);
+      expect(await tablesContaining(organizationId)).toEqual([]);
+      expect(await db.chatRead.count({ where: { userId } })).toBe(0);
+      expect(await rowsOf(zoe.user.organizationId)).toEqual(zoeBefore);
+      await waitFor(() => ![...storedFiles.keys()].some((key) => key.includes(organizationId)));
+      for (const { user } of [dora, dov]) {
+        await waitFor(() => mails.some((mail) => mail.includes(`To: ${user.email}`) && mail.includes('deleted the studio')));
+      }
+
+      // The people are still there, and can pay for a new studio with the same address.
+      expect((await call('GET', '/auth/me', { as: dov })).body.organization).toBeNull();
+      expect((await call('POST', '/auth/me/studio', { as: dora })).status).toBe(201);
+      expect((await call('POST', '/billing/checkout', { as: dora, body: { plan: 'PRO' } })).status).toBe(201);
+    });
+  });
+
   describe('sessions', () => {
     const login = () => call('POST', '/auth/login', { body: { email: bob.user.email, password: 'correct-horse' } });
     const refresh = (cookie: string) => call('POST', '/auth/refresh', { body: {}, headers: { cookie } });

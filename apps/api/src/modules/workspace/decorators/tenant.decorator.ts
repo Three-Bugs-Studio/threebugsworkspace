@@ -10,7 +10,7 @@ export const Tenant = createParamDecorator((_data: unknown, ctx: ExecutionContex
 
 export function toTenant(user?: JwtPayload): TenantContext {
   if (!user?.organizationId) {
-    throw new ForbiddenException('You are not a member of an organization');
+    throw new ForbiddenException('You are not part of a studio');
   }
   return {
     organizationId: user.organizationId,

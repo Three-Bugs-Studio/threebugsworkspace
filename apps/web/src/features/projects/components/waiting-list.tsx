@@ -31,7 +31,7 @@ export function WaitingList({ tasks, total }: { tasks: DashboardTaskDto[]; total
   return (
     <DashboardCard
       id="waiting"
-      index={2}
+      index={0}
       className={cn('scroll-mt-20', tasks.length > 0 && 'beam')}
       title={
         <>

@@ -86,7 +86,7 @@ function AuditLog() {
 
   return (
     <>
-      <PageHeader label="Studio" title="Audit log" description="Who changed what in your studio. Nobody can edit it.">
+      <PageHeader label="Studio" title="Audit log" description="Who changed what in your studio. Nobody can edit it. Only the address of a person who deletes their account is erased.">
         <Button type="button" variant="secondary" isLoading={download.isPending} onClick={() => download.mutate(filter)}>
           Download CSV
         </Button>

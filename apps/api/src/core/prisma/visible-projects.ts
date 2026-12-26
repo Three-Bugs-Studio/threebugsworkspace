@@ -1,4 +1,7 @@
-import { TenantContext } from '@threebugs/types';
+import { ProjectStatus, TenantContext } from '@threebugs/types';
+
+/** Projects that are not finished. Work in the others is not late and needs nobody. */
+export const RUNNING_PROJECTS = { status: { notIn: [ProjectStatus.COMPLETED, ProjectStatus.ARCHIVED] } };
 
 /** The projects a user may see. Every query that a client can reach must go through this. */
 export const visibleProjects = ({ organizationId, clientId }: TenantContext) => ({

@@ -38,6 +38,26 @@ export function NotificationSection({ me }: { me: ProfileDto }) {
   return (
     <Section title="Notifications">
       <ErrorMessage error={update.error} />
+      {me.role !== UserRole.CLIENT && (
+        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b border-line pb-4 text-sm">
+          <span>
+            Email me what is due
+            <span className="block text-xs text-text-muted">
+              Once a day after 8:00: your own tasks that are late, or due today or tomorrow.
+            </span>
+          </span>
+          {/* As wide as the column below, so that the switches stand in one line. */}
+          <span className="flex w-16 shrink-0 justify-center">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={me.dueReminders}
+              onChange={() => update.mutate({ dueReminders: !me.dueReminders })}
+              className={switchStyles}
+            />
+          </span>
+        </label>
+      )}
       <table className="w-full text-left text-sm">
         <thead className="text-xs text-text-muted">
           <tr>

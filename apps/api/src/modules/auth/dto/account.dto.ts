@@ -2,6 +2,7 @@ import { NotificationType, UpdateProfileInput } from '@threebugs/types';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayUnique,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsNotEmpty,
@@ -45,6 +46,11 @@ export class UpdateProfileDto implements UpdateProfileInput {
   @IsEnum(NotificationType, { each: true })
   @ArrayUnique()
   emailNotifications?: NotificationType[];
+
+  @ApiPropertyOptional({ description: 'One email a day with the own tasks that are due' })
+  @ValidateIf((dto) => dto.dueReminders !== undefined)
+  @IsBoolean()
+  dueReminders?: boolean;
 }
 
 export class ForgotPasswordDto {
@@ -71,5 +77,6 @@ export class ResetPasswordDto extends AccountTokenDto {
   @ApiProperty({ minLength: 8 })
   @IsString()
   @MinLength(8)
+  @MaxLength(200)
   password: string;
 }

@@ -5,11 +5,12 @@ import { ProjectCreatedEvent } from '../domain/events/project-created.event';
 import { CreateProjectDto, UpdateProjectDto } from './dtos';
 import { EventBusService } from '../../../core/event-bus/event-bus.service';
 import { PlansService } from '../../plans';
-import { ProjectStatus, PaginatedResponse, TenantContext } from '@threebugs/types';
+import { ListedProjectDto, ProjectStatus, PaginatedResponse, TenantContext } from '@threebugs/types';
 import { slugify } from '@threebugs/utils';
 import { randomUUID } from 'crypto';
 
 export const PROJECT_COMPLETED = 'project.completed';
+const NAME_TAKEN = 'You already have a project with this name';
 
 @Injectable()
 export class ProjectsService {
@@ -22,13 +23,13 @@ export class ProjectsService {
 
   async createProject(tenant: TenantContext, dto: CreateProjectDto): Promise<ProjectEntity> {
     if (!tenant.workspaceId) {
-      throw new ForbiddenException('You are not a member of a workspace');
+      throw new ForbiddenException('You are not part of a studio');
     }
 
     const slug = slugify(dto.name);
     const existing = await this.projectRepository.findBySlug(tenant.organizationId, slug);
     if (existing) {
-      throw new ConflictException(`Project with slug '${slug}' already exists`);
+      throw new ConflictException(NAME_TAKEN);
     }
     await this.assertRoom(tenant.organizationId);
 
@@ -57,12 +58,12 @@ export class ProjectsService {
   async getProjectById(id: string, tenant: TenantContext): Promise<ProjectEntity> {
     const project = await this.projectRepository.findById(id, tenant);
     if (!project) {
-      throw new NotFoundException(`Project with ID '${id}' not found`);
+      throw new NotFoundException('Project not found');
     }
     return project;
   }
 
-  async listProjects(params: { tenant: TenantContext; page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<ProjectEntity>> {
+  async listProjects(params: { tenant: TenantContext; page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<ListedProjectDto>> {
     const page = params.page || 1;
     const limit = params.limit || 20;
     const { projects, total } = await this.projectRepository.findAll({
@@ -72,10 +73,11 @@ export class ProjectsService {
       search: params.search,
     });
 
+    const progressOf = await this.projectRepository.getProgress(params.tenant, projects.map(({ id }) => id));
     const totalPages = Math.ceil(total / limit);
 
     return {
-      data: projects,
+      data: projects.map((project) => ({ ...project, progress: progressOf(project.id) })),
       meta: {
         total,
         page,
@@ -95,7 +97,7 @@ export class ProjectsService {
       if (newSlug !== project.slug) {
         const existing = await this.projectRepository.findBySlug(tenant.organizationId, newSlug);
         if (existing && existing.id !== id) {
-          throw new ConflictException(`Project with slug '${newSlug}' already exists`);
+          throw new ConflictException(NAME_TAKEN);
         }
         project.slug = newSlug;
       }

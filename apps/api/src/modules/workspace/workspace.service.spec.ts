@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { InvitationService } from './invitation.service';
-import { CustomDomainService } from './custom-domain.service';
 import { AuthService } from '../auth/auth.service';
 import { MailService } from '../../core/mail/mail.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -8,7 +7,6 @@ import { UserRole } from '@threebugs/types';
 
 describe('Workspace Services', () => {
   let invitationService: InvitationService;
-  let customDomainService: CustomDomainService;
   let prismaService: any;
   let mailService: any;
 
@@ -24,14 +22,7 @@ describe('Workspace Services', () => {
         findMany: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
-        delete: jest.fn(),
-      },
-      customDomain: {
-        findUnique: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
+        updateMany: jest.fn(),
         delete: jest.fn(),
       },
     };
@@ -41,7 +32,6 @@ describe('Workspace Services', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         InvitationService,
-        CustomDomainService,
         { provide: PrismaService, useValue: prismaService },
         { provide: AuthService, useValue: {} },
         { provide: MailService, useValue: mailService },
@@ -49,12 +39,10 @@ describe('Workspace Services', () => {
     }).compile();
 
     invitationService = module.get<InvitationService>(InvitationService);
-    customDomainService = module.get<CustomDomainService>(CustomDomainService);
   });
 
   it('should be defined', () => {
     expect(invitationService).toBeDefined();
-    expect(customDomainService).toBeDefined();
   });
 
   describe('createInvitation', () => {
@@ -62,6 +50,7 @@ describe('Workspace Services', () => {
       prismaService.user.findFirst.mockResolvedValue(null);
       prismaService.organizationInvitation.create.mockResolvedValue({
         id: 'inv-1',
+        organization: { name: 'Acme' },
         email: 'member@company.com',
       });
 
@@ -86,7 +75,7 @@ describe('Workspace Services', () => {
     });
 
     it('should remove the invitation when the email cannot be sent', async () => {
-      prismaService.organizationInvitation.create.mockResolvedValue({ id: 'inv-1' });
+      prismaService.organizationInvitation.create.mockResolvedValue({ id: 'inv-1', organization: { name: 'Acme' } });
       mailService.send.mockRejectedValue(new Error('smtp down'));
 
       await expect(
@@ -97,23 +86,6 @@ describe('Workspace Services', () => {
         ),
       ).rejects.toThrow('could not be sent');
       expect(prismaService.organizationInvitation.delete).toHaveBeenCalledWith({ where: { id: 'inv-1' } });
-    });
-  });
-
-  describe('createDomain', () => {
-    it('should register a new custom domain', async () => {
-      prismaService.customDomain.findUnique.mockResolvedValue(null);
-      prismaService.customDomain.create.mockResolvedValue({
-        id: 'dom-1',
-        domain: 'app.acme.com',
-        isVerified: false,
-      });
-
-      const result = await customDomainService.createDomain('org-1', {
-        domain: 'app.acme.com',
-      });
-
-      expect(result.domain).toBe('app.acme.com');
     });
   });
 });

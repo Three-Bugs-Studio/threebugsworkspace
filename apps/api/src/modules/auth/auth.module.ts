@@ -5,6 +5,7 @@ import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { MailService } from '../../core/mail/mail.service';
 import { PlansModule } from '../plans';
 import { AccountService } from './account.service';
+import { DeleteAccountService } from './delete-account.service';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { SsoController } from './sso.controller';
@@ -26,6 +27,7 @@ import { env } from '../../core/env';
   providers: [
     AuthService,
     AccountService,
+    DeleteAccountService,
     SsoService,
     MailService,
     EventBusService,

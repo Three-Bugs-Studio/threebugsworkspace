@@ -107,7 +107,7 @@ export function RecurringDialog({ projectId, onClose }: { projectId: string; onC
             <input required pattern=".*\S.*" title="Write a title" maxLength={200} {...bind('title')} />
           </Field>
           <Field label="Description">
-            <textarea rows={2} {...bind('description')} />
+            <textarea rows={2} maxLength={10_000} {...bind('description')} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Repeats">

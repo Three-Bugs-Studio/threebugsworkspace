@@ -42,7 +42,7 @@ The system is designed as a **Modular Monolith** using **Domain-Driven Design (D
 |  | Client Portal    |   | Feedback & Review|   | Support Tickets  |               |
 |  +------------------+   +------------------+   +------------------+               |
 |  +------------------+   +------------------+   +------------------+               |
-|  | Comments         |   | Attachments (S3) |   | Activity & Audit |               |
+|  | Comments         |   | Ticket pictures  |   | Activity & Audit |               |
 |  +------------------+   +------------------+   +------------------+               |
 +-----------------------------------------------------------------------------------+
 |                              COMMERCE & INTEGRATION                               |

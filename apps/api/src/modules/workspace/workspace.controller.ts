@@ -13,13 +13,14 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Response } from 'express';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { DeleteStudioService } from './delete-studio.service';
 import { InvitationService } from './invitation.service';
 import { MembersService } from './members.service';
-import { CustomDomainService } from './custom-domain.service';
-import { CreateInvitationDto, CreateDomainDto, AcceptInvitationDto, JoinOrganizationDto, UpdateMemberDto, UpdateSettingsDto } from './dto';
+import { CreateInvitationDto, AcceptInvitationDto, DeleteStudioDto, JoinOrganizationDto, UpdateMemberDto, UpdateSettingsDto } from './dto';
 import { Tenant } from './decorators';
 import { Roles, Public, CurrentUser, ThrottleAuth } from '../auth/decorators';
 import { setAuthCookies } from '../auth/auth-cookies';
+import { SkipAudit } from '../audit/skip-audit.decorator';
 import { UserRole, JwtPayload, TenantContext } from '@threebugs/types';
 
 @ApiTags('Workspace & Multi-Tenancy')
@@ -29,19 +30,41 @@ export class WorkspaceController {
   constructor(
     private invitationService: InvitationService,
     private membersService: MembersService,
-    private customDomainService: CustomDomainService,
+    private deleteStudioService: DeleteStudioService,
     private prisma: PrismaService,
   ) {}
 
   @Patch('settings')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Change how dates, numbers and money look for the organization' })
+  @ApiOperation({ summary: 'Change the name of the studio, and how dates, numbers and money look' })
   async updateSettings(@Tenant() tenant: TenantContext, @Body() dto: UpdateSettingsDto) {
     return this.prisma.organization.update({
       where: { id: tenant.organizationId },
       data: { ...dto },
-      select: { locale: true, currency: true, timezone: true, weekStartsOn: true },
+      select: { name: true, locale: true, currency: true, timezone: true, weekStartsOn: true },
     });
+  }
+
+  @Get('contents')
+  @Roles(UserRole.OWNER)
+  @ApiOperation({ summary: 'Count what would be deleted together with the studio' })
+  async getContents(@Tenant() tenant: TenantContext) {
+    return this.deleteStudioService.getContents(tenant.organizationId);
+  }
+
+  @ThrottleAuth()
+  // The log of the studio is gone as well.
+  @SkipAudit()
+  @Delete()
+  @Roles(UserRole.OWNER)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete the studio with everything in it, and cancel its subscription' })
+  async deleteStudio(
+    @Tenant() tenant: TenantContext,
+    @CurrentUser('sub') userId: string,
+    @Body() dto: DeleteStudioDto,
+  ) {
+    await this.deleteStudioService.delete(tenant.organizationId, userId, dto);
   }
 
   @Get('team')
@@ -148,43 +171,5 @@ export class WorkspaceController {
     const result = await this.invitationService.joinOrganization(userId, dto.token);
     setAuthCookies(res, result);
     return { accessToken: result.accessToken, user: result.user };
-  }
-
-  @Post('domains')
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Bind a new custom domain to organization' })
-  async createDomain(
-    @Tenant() tenant: TenantContext,
-    @Body() dto: CreateDomainDto,
-  ) {
-    return this.customDomainService.createDomain(tenant.organizationId, dto);
-  }
-
-  @Get('domains')
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
-  @ApiOperation({ summary: 'List bound custom domains' })
-  async listDomains(@Tenant() tenant: TenantContext) {
-    return this.customDomainService.listDomains(tenant.organizationId);
-  }
-
-  @Post('domains/:id/verify')
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Trigger DNS verification check for custom domain' })
-  async verifyDomain(
-    @Tenant() tenant: TenantContext,
-    @Param('id') domainId: string,
-  ) {
-    return this.customDomainService.verifyDomain(tenant.organizationId, domainId);
-  }
-
-  @Delete('domains/:id')
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete custom domain binding' })
-  async deleteDomain(
-    @Tenant() tenant: TenantContext,
-    @Param('id') domainId: string,
-  ) {
-    await this.customDomainService.deleteDomain(tenant.organizationId, domainId);
   }
 }

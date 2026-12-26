@@ -161,6 +161,10 @@ model User {
   mutedNotifications   NotificationType[] @default([])
   /// Kinds that are also sent by email. What waits for a client is, because they rarely have the app open.
   emailNotifications   NotificationType[] @default([TICKET_UPDATED, APPROVAL_REQUESTED])
+  /// One email a day with the own tasks that are due. Not for clients.
+  dueReminders         Boolean            @default(true)
+  /// The last day that email was sent or had nothing to say.
+  remindedOn           DateTime?          @db.Date
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 

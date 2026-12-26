@@ -30,7 +30,7 @@ export function DueCalendar({ today, due }: { today: string; due: DashboardDto['
   return (
     <DashboardCard
       id="calendar"
-      index={1}
+      index={2}
       title={
         <>
           <span className="sr-only">Due dates, </span>

@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Button, ErrorMessage } from '@threebugs/ui';
+import React, { useDeferredValue, useState } from 'react';
+import { Button, EmptyState, ErrorMessage, inputStyles } from '@threebugs/ui';
 import { useProjects } from '../hooks/use-projects';
 import { NoProjects } from './no-projects';
 import { ProjectCard } from './project-card';
@@ -9,7 +9,9 @@ import { ProjectCard } from './project-card';
 export function ProjectList({ limit }: { limit: number }) {
   // The step tells from which side the new page comes in.
   const [{ page, step }, setPage] = useState({ page: 1, step: 1 });
-  const { data, error, isPending, refetch } = useProjects({ page, limit });
+  const [text, setText] = useState('');
+  const search = useDeferredValue(text.trim());
+  const { data, error, isPending, refetch } = useProjects({ page, limit, search });
 
   if (isPending) {
     return (
@@ -26,12 +28,24 @@ export function ProjectList({ limit }: { limit: number }) {
     return <ErrorMessage error={error} onRetry={() => refetch()} />;
   }
 
-  if (data.meta.total === 0) {
+  if (data.meta.total === 0 && !search) {
     return <NoProjects />;
   }
 
   return (
     <>
+      <input
+        type="search"
+        aria-label="Search projects"
+        placeholder="Search projects"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setPage({ page: 1, step: -1 });
+        }}
+        className={`${inputStyles} mb-6 sm:max-w-sm`}
+      />
+      {data.meta.total === 0 && <EmptyState title="Nothing found" text="No project has this in its name." />}
       <div
         key={data.meta.page}
         style={{ '--step': step } as React.CSSProperties}

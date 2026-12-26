@@ -20,5 +20,6 @@ import { SubscriptionService } from './subscription.service';
     SubscriptionStateService,
     SubscriptionService,
   ],
+  exports: [SubscriptionService],
 })
 export class BillingModule {}
