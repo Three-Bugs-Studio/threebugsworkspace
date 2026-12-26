@@ -2290,6 +2290,7 @@ describe('API', () => {
       expect(statuses).toContain(401);
       expect(statuses[AUTH_LIMIT]).toBe(429);
       expect(await guess('203.0.113.2')).toBe(401);
-    });
+      // Checking a password is slow on purpose.
+    }, 20_000);
   });
 });
