@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Plan } from '@threebugs/types';
 import { env } from '../../core/env';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { AuditService } from '../audit';
 import { PaddleClient } from './paddle.client';
 import { Subscription } from './paddle.types';
 import { planOfPrice } from './plan-prices';
@@ -20,6 +21,7 @@ export class SubscriptionStateService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly paddle: PaddleClient,
+    private readonly audit: AuditService,
   ) {}
 
   /** A message from Paddle. The signature proves that nobody else sent it. */
@@ -40,14 +42,27 @@ export class SubscriptionStateService {
     const subscriptions = await this.paddle.request<Subscription[]>('GET', `/subscriptions?${query}`);
     // Newest first. One that runs counts before one that ended.
     const current = subscriptions.find(({ status }) => isRunning(status)) ?? subscriptions[0];
+    const plan = this.planOf(current);
+    await this.changePlan(customerId, plan);
     await this.prisma.organization.updateMany({
       where: { paddleCustomerId: customerId },
       data: {
         paddleSubscriptionId: current?.id ?? null,
         subscriptionStatus: current?.status ?? null,
-        plan: this.planOf(current),
+        plan,
       },
     });
+  }
+
+  /** Paddle sends several messages at once. Only the one that really changes the plan writes to the log. */
+  private async changePlan(paddleCustomerId: string, to?: Plan): Promise<void> {
+    const studio = await this.prisma.organization.findUnique({ where: { paddleCustomerId } });
+    if (!studio || !to || studio.plan === to) return;
+    const { count } = await this.prisma.organization.updateMany({
+      where: { id: studio.id, plan: studio.plan },
+      data: { plan: to },
+    });
+    if (count > 0) await this.audit.recordSystem(studio.id, 'changePlan', '/billing', { plan: { from: studio.plan, to } });
   }
 
   /** The plan to save. Undefined leaves the saved one as it is. */
