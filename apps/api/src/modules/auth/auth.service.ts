@@ -4,8 +4,10 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { Prisma } from '@threebugs/database';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { LoginLogService, LoginWay, Visit } from '../audit';
+import { findSessionEnd } from '../workspace/studio-rules';
 import { RegisterDto, LoginDto } from './dto';
-import { JwtPayload, AuthTokenResult, AuthUserResponse } from './types';
+import { JwtPayload, AuthTokenResult, AuthUserResponse, ProviderProfile } from './types';
 import { UserRole } from '@threebugs/types';
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -15,6 +17,7 @@ export class AuthService {
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
+    private loginLog: LoginLogService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthTokenResult> {
@@ -77,34 +80,35 @@ export class AuthService {
     return { role: UserRole.OWNER, organizationId: id, workspaceId: workspaces[0].id };
   }
 
-  async login(dto: LoginDto): Promise<AuthTokenResult> {
+  async login(dto: LoginDto, visit: Visit): Promise<AuthTokenResult> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
-    if (!user || !user.passwordHash) {
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
+    const isMatch = user?.passwordHash && (await bcrypt.compare(dto.password, user.passwordHash));
     if (!isMatch) {
+      if (user) await this.loginLog.failed(user, visit);
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    return this.issueTokens(user);
+    const result = await this.issueTokens(user);
+    await this.loginLog.succeeded(user, 'password', visit);
+    return result;
   }
 
-  async validateOAuthUser(profile: {
-    provider: string;
-    providerId: string;
-    email: string;
-    name: string;
-    avatarUrl?: string | null;
-  }): Promise<AuthTokenResult> {
+  /** Google and GitHub. */
+  async loginWithProvider(profile: ProviderProfile, way: LoginWay, visit: Visit): Promise<AuthTokenResult> {
+    const user = await this.findOrCreateUser(profile);
+    const result = await this.issueTokens(user);
+    await this.loginLog.succeeded(user, way, visit);
+    return result;
+  }
+
+  private async findOrCreateUser(profile: ProviderProfile) {
     const linked = await this.prisma.user.findFirst({
       where: { provider: profile.provider, providerId: profile.providerId },
     });
     if (linked) {
-      return this.issueTokens(linked);
+      return linked;
     }
 
     let user = await this.prisma.user.findUnique({
@@ -134,7 +138,7 @@ export class AuthService {
       });
     }
 
-    return this.issueTokens(user);
+    return user;
   }
 
   async refreshToken(refreshToken: string): Promise<AuthTokenResult> {
@@ -144,7 +148,7 @@ export class AuthService {
     if (!stored || (await this.prisma.refreshToken.deleteMany({ where })).count === 0) {
       throw new UnauthorizedException('Your session has ended. Log in again.');
     }
-    return this.issueTokens(stored.user, stored.sessionEndsAt);
+    return this.issueTokens(stored.user, stored.sessionEndsAt, stored.loggedInAt);
   }
 
   /** Ends one session. The others of this person go on. */
@@ -155,7 +159,10 @@ export class AuthService {
     });
   }
 
-  /** With an end, the session comes from the company login and refreshing does not go beyond it. */
+  /**
+   * With an end, the session comes from the company login and refreshing does not go beyond it.
+   * The rule of the studio can end it earlier, counted from the login.
+   */
   async issueTokens(user: {
     id: string;
     email: string;
@@ -165,8 +172,12 @@ export class AuthService {
     organizationId?: string | null;
     workspaceId?: string | null;
     createdAt: Date;
-  }, sessionEndsAt: Date | null = null): Promise<AuthTokenResult> {
+  }, sessionEndsAt: Date | null = null, loggedInAt: Date | null = new Date()): Promise<AuthTokenResult> {
     if (!sessionEndsAt) await this.assertNoCompanyLogin(user);
+    const ruleEndsAt = await findSessionEnd(this.prisma, user, loggedInAt);
+    if (ruleEndsAt && ruleEndsAt <= new Date()) {
+      throw new UnauthorizedException('Your session has ended. Log in again.');
+    }
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -177,8 +188,8 @@ export class AuthService {
 
     const accessToken = this.jwtService.sign(payload);
     const refreshToken = randomBytes(32).toString('hex');
-    const inAWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const expiresAt = sessionEndsAt && sessionEndsAt < inAWeek ? sessionEndsAt : inAWeek;
+    const inAWeek = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(Math.min(inAWeek, ...[sessionEndsAt, ruleEndsAt].flatMap((end) => end?.getTime() ?? [])));
 
     // Old sessions are of no use to anyone, so each new one clears them away.
     await this.prisma.refreshToken.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } });
@@ -188,6 +199,7 @@ export class AuthService {
         tokenHash: hashToken(refreshToken),
         expiresAt,
         sessionEndsAt,
+        loggedInAt,
       },
     });
 
