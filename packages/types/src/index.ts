@@ -137,6 +137,8 @@ export interface ProfileDto extends AuthUserResponse {
   emailNotifications: NotificationType[];
   /** One email a day with the own tasks that are due. Clients never get it. */
   dueReminders: boolean;
+  /** When they finished or skipped the guide for new people. Empty: it opens by itself. */
+  guideDoneAt: string | null;
   organization: OrganizationSettingsDto | null;
   /** What the studio may use. Without billing on the server it is the biggest plan. */
   plan: Plan;
