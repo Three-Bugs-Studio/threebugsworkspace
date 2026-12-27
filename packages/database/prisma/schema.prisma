@@ -95,6 +95,8 @@ model Organization {
   sessionDaysSince     DateTime?
   /// Only addresses of these domains can join the team. Empty: any address.
   emailDomains         String[]                 @default([])
+  /// Then the team can only work after turning on two-factor login. Not for clients and company logins.
+  requireTwoFactor     Boolean                  @default(false)
   /// Not used anymore, like seatReports. The server from before the plans still reads both during an update.
   isSuspended          Boolean                  @default(false)
   seatReports          SeatReport[]
@@ -161,6 +163,13 @@ model User {
   chatReads            ChatRead[]
   /// Sessions from before this moment are over. Also set by "Log out everywhere".
   passwordChangedAt    DateTime?
+  /// Encrypted. Without twoFactorEnabledAt the person has not entered the first code yet.
+  twoFactorSecret      String?
+  twoFactorEnabledAt   DateTime?
+  /// The 30 seconds of the last used code. Only a later code works after it.
+  twoFactorLastStep    Int?
+  /// Scrambled. Each one is taken out when it is used.
+  recoveryCodes        String[]           @default([])
   /// Empty: use the time zone of the organization.
   timezone             String?
   /// Kinds that do not show up in the bell. Stored as "off", so that a new kind starts switched on.
