@@ -46,17 +46,26 @@ export class TasksGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   // shortcut: access is checked on connect and on join, so an open socket outlives a logout.
   // Disconnect the user's sockets on logout when that matters.
-  handleConnection(client: Socket) {
+  async handleConnection(client: Socket) {
     const token = /(?:^|;\s*)access_token=([^;]+)/.exec(client.handshake.headers.cookie ?? '')?.[1];
     try {
-      client.data.user = this.jwtService.verify<JwtPayload>(token ?? '');
-      client.join(`user:${client.data.user.sub}`);
+      const user = this.jwtService.verify<JwtPayload>(token ?? '');
+      if (user.needsTwoFactor) await this.assertHasTwoFactor(user.sub);
+      // Only now, because messages can already arrive during the check.
+      client.data.user = user;
+      client.join(`user:${user.sub}`);
       client.emit('ready');
     } catch {
       client.disconnect(true);
       return;
     }
     this.logger.log(`WebSocket client connected: ${client.id}`);
+  }
+
+  /** The token can be from before they turned it on. */
+  private async assertHasTwoFactor(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { twoFactorEnabledAt: true } });
+    if (!user?.twoFactorEnabledAt) throw new WsException('Turn on two-factor login first');
   }
 
   handleDisconnect(client: Socket) {
