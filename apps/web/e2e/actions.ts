@@ -20,7 +20,8 @@ export async function readLink(email: string, path: string): Promise<string> {
   return link!;
 }
 
-export async function signUp(page: Page, name: string, studio: string) {
+/** Lands on the dashboard with the guide open, like every new person. */
+export async function createAccount(page: Page, name: string, studio: string) {
   const email = newEmail(name.toLowerCase());
   await page.goto('/register');
   await page.getByLabel('Full name').fill(name);
@@ -29,6 +30,17 @@ export async function signUp(page: Page, name: string, studio: string) {
   await page.getByLabel('Password').first().fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL('/dashboard');
+  return email;
+}
+
+export async function skipGuide(page: Page) {
+  await page.getByRole('button', { name: 'Skip the guide' }).click();
+  await expect(page.getByRole('region', { name: 'Guide' })).toBeHidden();
+}
+
+export async function signUp(page: Page, name: string, studio: string) {
+  const email = await createAccount(page, name, studio);
+  await skipGuide(page);
   return email;
 }
 
@@ -59,4 +71,6 @@ export async function createTask(page: Page, title: string) {
   await dialog.getByLabel('Title').fill(title);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('region', { name: 'To do' }).getByText(title)).toBeVisible();
+  // Closing gives the focus back to the button, and would take it from what the test picks next.
+  await expect(dialog).toBeHidden();
 }

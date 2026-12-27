@@ -158,6 +158,8 @@ export class ThreeBugsClient {
     logoutEverywhere: () => this.request<void>('/auth/logout-everywhere', 'POST'),
     me: () => this.request<ProfileDto>('/auth/me'),
     updateMe: (data: UpdateProfileInput) => this.request<ProfileDto>('/auth/me', 'PATCH', data),
+    /** The guide for new people does not open by itself again. */
+    finishGuide: () => this.request<void>('/auth/me/guide-done', 'POST'),
     /** Deletes the account for good and ends its sessions. */
     deleteMe: (data: ConfirmPersonInput) => this.request<void>('/auth/me', 'DELETE', data),
     /** For people who are in no studio. */

@@ -964,6 +964,15 @@ describe('API', () => {
       dana = await register('dana');
     });
 
+    it('remembers for each person that they have seen the guide, and does not log it', async () => {
+      const isSeen = async (as: Session) => Boolean((await call('GET', '/auth/me', { as })).body.guideDoneAt);
+      expect(await isSeen(dana)).toBe(false);
+      expect((await call('POST', '/auth/me/guide-done')).status).toBe(401);
+      expect((await call('POST', '/auth/me/guide-done', { as: dana })).status).toBe(204);
+      expect([await isSeen(dana), await isSeen(alice)]).toEqual([true, false]);
+      expect(await plans.auditLog.count({ where: { path: { contains: 'guide-done' } } })).toBe(0);
+    });
+
     it('saves the profile and refuses wrong values', async () => {
       const picture = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
       const saved = await call('PATCH', '/auth/me', {

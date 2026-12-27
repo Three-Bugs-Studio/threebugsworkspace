@@ -180,6 +180,8 @@ model User {
   dueReminders         Boolean            @default(true)
   /// The last day that email was sent or had nothing to say.
   remindedOn           DateTime?          @db.Date
+  /// Empty: the guide for new people opens by itself.
+  guideDoneAt          DateTime?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 

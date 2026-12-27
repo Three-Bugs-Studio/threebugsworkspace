@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createProject, createTask, newEmail, PASSWORD, readLink, signUp, taskCard } from './actions';
+import { createProject, createTask, newEmail, PASSWORD, readLink, signUp, skipGuide, taskCard } from './actions';
 
 test('a moved task stays in its new column after a reload', async ({ page }) => {
   await signUp(page, 'Mia', 'Mia Studio');
@@ -44,6 +44,7 @@ test('an invited client sees only the shared project, and approves a task', asyn
   await client.getByLabel('Choose a password').first().fill(PASSWORD);
   await client.getByRole('button', { name: 'Join' }).click();
   await expect(client).toHaveURL('/dashboard');
+  await skipGuide(client);
   await client.goto('/projects');
   await expect(client.getByRole('link', { name: 'Website' })).toBeVisible();
   await expect(client.getByText('Secret')).toBeHidden();
