@@ -33,6 +33,7 @@ const PROFILE = {
   mutedNotifications: true,
   emailNotifications: true,
   dueReminders: true,
+  guideDoneAt: true,
 } satisfies Prisma.UserSelect;
 
 /** What people change about their own account. */
@@ -77,6 +78,11 @@ export class AccountService {
   async updateProfile(userId: string, dto: UpdateProfileDto): Promise<ProfileDto> {
     await this.prisma.user.update({ where: { id: userId }, data: { ...dto, name: dto.name?.trim() } });
     return this.getProfile(userId);
+  }
+
+  /** After the end of the guide for new people, or when they skip it. */
+  async finishGuide(userId: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { guideDoneAt: new Date() } });
   }
 
   /** The address changes only after somebody opened the link in the new mailbox. */
