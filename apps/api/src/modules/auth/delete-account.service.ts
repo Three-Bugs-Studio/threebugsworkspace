@@ -6,6 +6,7 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { handBackWork, lockMembers, MEMBER_ACCESS_CHANGED } from '../workspace/members.service';
 import { assertIsThem } from './confirm-person';
 import { ConfirmPersonDto } from './dto';
+import { NO_TWO_FACTOR } from './two-factor.service';
 
 const DELETED_PERSON = 'Deleted person';
 const DELETED_ACCOUNT = 'deleted account';
@@ -115,6 +116,7 @@ export class DeleteAccountService {
         email: `deleted-${id}@deleted.invalid`,
         emailVerifiedAt: null,
         passwordHash: null,
+        ...NO_TWO_FACTOR,
         // Ends every session. Logins count in whole seconds, so one from this very second needs the next one.
         passwordChangedAt: new Date(Date.now() + 1000),
         avatarUrl: null,
