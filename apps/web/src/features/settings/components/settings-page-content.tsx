@@ -7,6 +7,7 @@ import { PageHeader } from '@/features/shell';
 import { DeleteAccountSection } from './delete-account-section';
 import { DeleteStudioSection } from './delete-studio-section';
 import { EmailSection } from './email-section';
+import { GuideSection } from './guide-section';
 import { NotificationSection } from './notification-section';
 import { ProfileSection } from './profile-section';
 import { SecuritySection } from './security-section';
@@ -44,6 +45,7 @@ export function SettingsPageContent() {
             <TwoFactorSection me={me} />
             <ThemeSection />
             <SessionsSection />
+            <GuideSection />
             <DeleteAccountSection me={me} />
           </>
         )}
