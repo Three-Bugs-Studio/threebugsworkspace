@@ -16,6 +16,7 @@ import { SlackSection } from './slack-section';
 import { SsoSection } from './sso-section';
 import { StudioSection } from './studio-section';
 import { ThemeSection } from './theme-section';
+import { TwoFactorSection } from './two-factor-section';
 
 /** Everything a person or a studio can set, one part at a time. */
 export function SettingsPageContent() {
@@ -40,6 +41,7 @@ export function SettingsPageContent() {
           <>
             <ProfileSection me={me} />
             <EmailSection me={me} />
+            <TwoFactorSection me={me} />
             <ThemeSection />
             <SessionsSection />
             <DeleteAccountSection me={me} />
@@ -49,7 +51,7 @@ export function SettingsPageContent() {
         {active === 'studio' && me.organization && (
           <>
             <StudioSection settings={me.organization} />
-            {isOwner && <SecuritySection email={me.email} />}
+            {isOwner && <SecuritySection me={me} />}
             {isOwner && <DeleteStudioSection me={me} studioName={me.organization.name} />}
           </>
         )}
