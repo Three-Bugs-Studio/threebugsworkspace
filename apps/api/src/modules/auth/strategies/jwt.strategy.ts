@@ -26,7 +26,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   /** Reads the user again, so a removed member or a changed role counts from the next request on. */
-  async validate({ sub, iat }: JwtPayload & { iat: number }): Promise<JwtPayload> {
+  async validate({ sub, iat, needsTwoFactor }: JwtPayload & { iat: number }): Promise<JwtPayload> {
     const user = sub && (await this.prisma.user.findUnique({ where: { id: sub } }));
     if (!user) {
       throw new UnauthorizedException('This account no longer exists');
@@ -35,6 +35,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('This session has ended. Log in again.');
     }
     const { email, role, organizationId, workspaceId } = user;
-    return { sub, email, role: role as UserRole, organizationId, workspaceId };
+    // The token can be from before they turned it on.
+    const isMissing = Boolean(needsTwoFactor && !user.twoFactorEnabledAt);
+    return { sub, email, role: role as UserRole, organizationId, workspaceId, needsTwoFactor: isMissing };
   }
 }
