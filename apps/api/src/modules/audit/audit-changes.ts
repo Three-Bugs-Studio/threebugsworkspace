@@ -1,4 +1,4 @@
-const SECRET = /password|token|secret|hash|avatar/i;
+const SECRET = /password|token|secret|hash|avatar|^code$/i;
 
 /** What changed between two versions of a record, as { field: { from, to } }. Secrets and pictures are left out. */
 export function auditChanges(before: object | null, after: object | null) {
