@@ -1,5 +1,5 @@
 import React from 'react';
-import { AuthLayout, LoginForm } from '@/features/auth';
+import { AuthLayout, LoginCodeForm, LoginForm } from '@/features/auth';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -7,8 +7,8 @@ export const metadata: Metadata = {
   description: 'Sign in to your Three Bugs Workspace account to manage projects, tasks, and team collaboration.',
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; step?: string }> }) {
+  const { error, step } = await searchParams;
   return (
     <AuthLayout
       title="Welcome back"
@@ -20,7 +20,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           the studio: your email address may belong to another studio, or your group may have no access.
         </p>
       )}
-      <LoginForm />
+      {/* Google and GitHub come back here when a code must follow. */}
+      {step === 'code' ? <LoginCodeForm /> : <LoginForm />}
     </AuthLayout>
   );
 }
