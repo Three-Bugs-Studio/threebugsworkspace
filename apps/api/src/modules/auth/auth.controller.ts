@@ -142,6 +142,16 @@ export class AuthController {
     return this.accountService.updateProfile(userId, dto);
   }
 
+  // Says nothing that a studio needs to look up later.
+  @SkipAudit()
+  @Post('me/guide-done')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Do not open the guide for new people again' })
+  async finishGuide(@CurrentUser('sub') userId: string) {
+    await this.accountService.finishGuide(userId);
+  }
+
   @ThrottleAuth()
   // An entry would save the address that was just erased.
   @SkipAudit()
