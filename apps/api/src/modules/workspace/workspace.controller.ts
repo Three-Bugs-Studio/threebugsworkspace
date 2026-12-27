@@ -57,9 +57,13 @@ export class WorkspaceController {
 
   @Put('policies')
   @Roles(UserRole.OWNER)
-  @ApiOperation({ summary: 'Set how long a session lasts and which addresses can join the team' })
-  async savePolicies(@Tenant() tenant: TenantContext, @Body() dto: SavePoliciesDto) {
-    return this.policiesService.save(tenant.organizationId, dto);
+  @ApiOperation({ summary: 'Set how long a session lasts, who can join the team and whether it needs two-factor login' })
+  async savePolicies(
+    @Tenant() tenant: TenantContext,
+    @CurrentUser('sub') userId: string,
+    @Body() dto: SavePoliciesDto,
+  ) {
+    return this.policiesService.save(tenant.organizationId, userId, dto);
   }
 
   @Get('contents')
@@ -121,6 +125,18 @@ export class WorkspaceController {
     @Param('id') memberId: string,
   ) {
     await this.membersService.removeMember(tenant.organizationId, actor, memberId);
+  }
+
+  @Delete('members/:id/two-factor')
+  @Roles(UserRole.OWNER)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove two-factor login from somebody who lost their phone and codes' })
+  async removeTwoFactor(
+    @Tenant() tenant: TenantContext,
+    @CurrentUser('sub') actorId: string,
+    @Param('id') memberId: string,
+  ) {
+    await this.membersService.removeTwoFactor(tenant.organizationId, actorId, memberId);
   }
 
   @Post('invitations')
