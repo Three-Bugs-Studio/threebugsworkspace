@@ -3,6 +3,7 @@ import { Prisma } from '@threebugs/database';
 import { InvitationStatus, JwtPayload, OrganizationMemberDto, PersonDto, UserRole } from '@threebugs/types';
 import { EventBusService } from '../../core/event-bus/event-bus.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { TwoFactorService } from '../auth/two-factor.service';
 import { UpdateMemberDto } from './dto';
 import { assertMayJoinTeam } from './studio-rules';
 
@@ -13,16 +14,21 @@ export class MembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventBus: EventBusService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   async listMembers(organizationId: string): Promise<OrganizationMemberDto[]> {
     const users = await this.prisma.user.findMany({
       where: { organizationId },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, email: true, role: true, clientProjects: { select: { projectId: true } } },
+      select: {
+        id: true, name: true, email: true, role: true, twoFactorEnabledAt: true,
+        clientProjects: { select: { projectId: true } },
+      },
     });
-    return users.map(({ clientProjects, role, ...user }) => ({
+    return users.map(({ clientProjects, role, twoFactorEnabledAt, ...user }) => ({
       ...user,
+      hasTwoFactor: Boolean(twoFactorEnabledAt),
       role: role as UserRole,
       projectIds: clientProjects.map(({ projectId }) => projectId),
     }));
@@ -54,6 +60,18 @@ export class MembersService {
       workspaceId: null,
       clientProjects: { deleteMany: {} },
     });
+  }
+
+  /** Then their password is enough again. The owner who does this does not learn it. */
+  async removeTwoFactor(organizationId: string, actorId: string, memberId: string) {
+    if (memberId === actorId) {
+      throw new BadRequestException('Turn off your own two-factor login in your settings');
+    }
+    const member = await this.prisma.user.findFirst({ where: { id: memberId, organizationId } });
+    if (!member?.twoFactorEnabledAt) {
+      throw new NotFoundException('Nobody in your studio with two-factor login found');
+    }
+    await this.twoFactor.removeFrom(member);
   }
 
   private async changeMember(

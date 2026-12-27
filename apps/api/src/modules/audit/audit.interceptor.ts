@@ -95,7 +95,7 @@ export class AuditInterceptor implements NestInterceptor {
         select: { name: true, locale: true, currency: true, timezone: true, weekStartsOn: true },
       }),
     policies: (id: string) =>
-      this.prisma.organization.findUnique({ where: { id }, select: { sessionDays: true, emailDomains: true } }),
+      this.prisma.organization.findUnique({ where: { id }, select: { sessionDays: true, emailDomains: true, requireTwoFactor: true } }),
     sso: (id: string) => this.prisma.ssoConnection.findUnique({ where: { organizationId: id } }),
     projects: (id: string) => this.prisma.project.findUnique({ where: { id } }),
     tasks: (id: string) =>

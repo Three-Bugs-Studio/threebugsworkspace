@@ -6,4 +6,6 @@ export interface JwtPayload {
   role: UserRole;
   organizationId?: string | null;
   workspaceId?: string | null;
+  /** The studio demands two-factor login, and this person has not turned it on. */
+  needsTwoFactor?: boolean;
 }

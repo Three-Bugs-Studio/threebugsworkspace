@@ -30,6 +30,11 @@ export default function PrivacyPage() {
             settings. We keep your password only in a scrambled form that we cannot read.
           </li>
           <li>
+            <strong>Two-factor login:</strong> if you turn it on, the key that you share with your app, locked with a
+            secret of ours, and your recovery codes in a scrambled form. Owners and admins of your studio see that you
+            use it.
+          </li>
+          <li>
             <strong>Google or GitHub login:</strong> if you use it, we get your name, email address, picture and
             account number from them. We never get your password.
           </li>
@@ -98,7 +103,7 @@ export default function PrivacyPage() {
         </ul>
         <p>Projects, tasks, comments, tickets and chat messages are not deleted by age.</p>
         <p>
-          When you delete your account, we erase your name, email address, picture, password and logins at once. What
+          When you delete your account, we erase your name, email address, picture, password, two-factor login and logins at once. What
           you wrote stays for the studio under the name "Deleted person". If somebody typed your name into a text, it
           stays there too.
         </p>

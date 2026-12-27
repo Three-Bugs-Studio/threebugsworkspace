@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ConfirmPersonInput, ProfileDto } from '@threebugs/types';
-import { Button, closeDialog, Dialog, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
-import { PasswordInput } from '@/components/password-input';
+import { Button, closeDialog, Dialog, ErrorMessage } from '@threebugs/ui';
+import { ConfirmPersonField, toPerson } from '@/components/confirm-person-field';
 
 interface DeleteDialogProps {
   title: string;
@@ -23,32 +23,12 @@ export function DeleteDialog({ title, me, error, isPending, onConfirm, onClose, 
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onConfirm(me.hasPassword ? { password: answer } : { email: answer });
+          onConfirm(toPerson(me, answer));
         }}
         className="space-y-4"
       >
         {children}
-        {me.hasPassword ? (
-          <Field label="Your password">
-            <PasswordInput
-              required
-              autoComplete="current-password"
-              value={answer}
-              onChange={(event) => setAnswer(event.target.value)}
-            />
-          </Field>
-        ) : (
-          <Field label="Your email address" hint={`Type ${me.email} to confirm.`}>
-            <input
-              type="email"
-              required
-              autoComplete="off"
-              value={answer}
-              onChange={(event) => setAnswer(event.target.value)}
-              className={inputStyles}
-            />
-          </Field>
-        )}
+        <ConfirmPersonField me={me} value={answer} onChange={setAnswer} />
         <ErrorMessage error={error} />
         <div className="flex flex-wrap justify-end gap-3">
           <Button type="button" variant="secondary" onClick={closeDialog}>

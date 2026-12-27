@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { LoginLogService } from '../audit';
 import { AuthService } from './auth.service';
+import { TwoFactorService } from './two-factor.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { UserRole } from '@threebugs/types';
 
@@ -45,6 +46,7 @@ describe('AuthService', () => {
         AuthService,
         { provide: PrismaService, useValue: prismaService },
         { provide: JwtService, useValue: jwtService },
+        { provide: TwoFactorService, useValue: {} },
         { provide: LoginLogService, useValue: { succeeded: jest.fn(), failed: jest.fn() } },
       ],
     }).compile();
@@ -72,7 +74,7 @@ describe('AuthService', () => {
       prismaService.user.update.mockResolvedValue({ ...user, providerId: 'g-1' });
 
       const result = await service.loginWithProvider(profile, 'Google', visit);
-      expect(result.user.id).toBe('u-1');
+      expect(result).toMatchObject({ user: { id: 'u-1' } });
     });
   });
 
@@ -114,7 +116,7 @@ describe('AuthService', () => {
       });
 
       expect(result.accessToken).toBe('mock-token');
-      expect(result.user.email).toBe('test@example.com');
+      expect(result).toMatchObject({ user: { email: 'test@example.com' } });
     });
   });
 });

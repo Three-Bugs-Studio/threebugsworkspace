@@ -46,7 +46,12 @@ export function useStartSession() {
 }
 
 export function useLogin() {
-  return useMutation({ mutationFn: api.auth.login, onSuccess: useStartSession() });
+  const startSession = useStartSession();
+  return useMutation({
+    mutationFn: api.auth.login,
+    // Without a session yet, the form asks for the code.
+    onSuccess: (answer) => 'user' in answer && startSession(),
+  });
 }
 
 export function useRegister() {

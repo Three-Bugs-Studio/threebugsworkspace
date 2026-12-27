@@ -36,6 +36,7 @@ import type {
   ListedProjectDto,
   StudioContentsDto,
   StudioPoliciesDto,
+  TwoFactorStartDto,
   MoveTaskInput,
   NotificationPageDto,
   OrganizationInvitationDto,
@@ -59,6 +60,9 @@ import type {
   UpdateMemberInput,
   UpdateTicketInput,
 } from '@threebugs/types';
+
+/** Here a 401 means a wrong password or code, not an old session. */
+const LOGIN_PATHS = ['/auth/login', '/auth/two-factor'];
 
 export class ApiError extends Error {
   /** HTTP status, or 0 when the server could not be reached. */
@@ -108,7 +112,7 @@ export class ThreeBugsClient {
   private async request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
     let response = await this.send(path, method, body);
 
-    if (response.status === 401 && path !== '/auth/login') {
+    if (response.status === 401 && !LOGIN_PATHS.includes(path)) {
       // A refresh token works once, so requests that fail together share one refresh.
       // The tabs of one browser share the token, so they wait for each other. Old browsers have no locks.
       const refresh = () => this.send('/auth/refresh', 'POST', {});
@@ -140,7 +144,15 @@ export class ThreeBugsClient {
     register: (data: { name: string; email: string; password: string; studioName?: string }) =>
       this.request<{ user: AuthUserResponse }>('/auth/register', 'POST', data),
     login: (data: { email: string; password: string }) =>
-      this.request<{ user: AuthUserResponse }>('/auth/login', 'POST', data),
+      this.request<{ user: AuthUserResponse } | { twoFactorRequired: true }>('/auth/login', 'POST', data),
+    /** The second step, for people who turned on two-factor login. */
+    enterCode: (code: string) => this.request<{ user: AuthUserResponse }>('/auth/two-factor', 'POST', { code }),
+    /** Gives out a secret for the app. It is on after the first code. */
+    startTwoFactor: (data: ConfirmPersonInput) =>
+      this.request<TwoFactorStartDto>('/auth/me/two-factor', 'POST', data),
+    turnOnTwoFactor: (code: string) =>
+      this.request<{ recoveryCodes: string[] }>('/auth/me/two-factor/confirm', 'POST', { code }),
+    turnOffTwoFactor: (code: string) => this.request<void>('/auth/me/two-factor', 'DELETE', { code }),
     logout: () => this.request<{ message: string }>('/auth/logout', 'POST'),
     /** Ends every session of the account, this one included. */
     logoutEverywhere: () => this.request<void>('/auth/logout-everywhere', 'POST'),
@@ -180,6 +192,8 @@ export class ThreeBugsClient {
     update: (id: string, data: UpdateMemberInput) =>
       this.request<void>(`/organizations/members/${id}`, 'PATCH', data),
     remove: (id: string) => this.request<void>(`/organizations/members/${id}`, 'DELETE'),
+    /** For somebody who lost their phone and their recovery codes. */
+    removeTwoFactor: (id: string) => this.request<void>(`/organizations/members/${id}/two-factor`, 'DELETE'),
   };
 
   public invitations = {

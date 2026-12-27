@@ -109,7 +109,7 @@ Make a new one at the service, put it into Render, wait for the deployment, then
 | Secret | Where to replace it | What stops working |
 | :--- | :--- | :--- |
 | `DATABASE_URL`, `DIRECT_URL` | Neon: reset the password of the role | The API, until Render has the new address. Neon has no second password, so do both quickly. |
-| `JWT_SECRET` | Print a new one, see [step 3](DEPLOYMENT.md#3-api-render) | Open pages renew their login by themselves. **Every studio must enter Slack and its project connections again**, because this secret also locks their stored keys. Emails and messages that wait for their next try are not sent any more. |
+| `JWT_SECRET` | Print a new one, see [step 3](DEPLOYMENT.md#3-api-render) | Open pages renew their login by themselves. **Every studio must enter Slack and its project connections again**, because this secret also locks their stored keys. Emails and messages that wait for their next try are not sent any more. Codes from the apps of people with two-factor login stop working too: they log in with a recovery code, then turn it off and on again. |
 | `SMTP_URL` | Resend: new API key | Nothing |
 | `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET` | Google or GitHub: new client secret | Nothing |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare: new key for the bucket | Picture links of the last hour |
@@ -136,6 +136,8 @@ This only works when it was prepared:
 - [ ] That person knows where this page is.
 
 **Of the app:** use "Forgot your password?" on the login page, or the button of Google or GitHub with the same email address. Is the email address gone too? Another owner of the studio can make somebody else an owner under **People**. Is there no other owner? Nobody can prove who they are over the app, so do not hand over a studio because of a message.
+
+**Without the phone for two-factor login:** use a recovery code. Are they gone too? An owner of the studio can remove it from the person under **People**, after a call to be sure who is asking. Only when the last owner lost everything is it our turn: check who they are in a way that a stolen mailbox cannot answer, then clear `twoFactorSecret`, `twoFactorEnabledAt`, `twoFactorLastStep` and `recoveryCodes` of that one account in the database.
 
 ## Practice
 

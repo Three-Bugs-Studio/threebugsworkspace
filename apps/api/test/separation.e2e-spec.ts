@@ -13,6 +13,7 @@ const PUBLIC = [
   'GET /health/ready',
   'POST /auth/register',
   'POST /auth/login',
+  'POST /auth/two-factor',
   'POST /auth/refresh',
   'POST /auth/confirm-email',
   'POST /auth/forgot-password',

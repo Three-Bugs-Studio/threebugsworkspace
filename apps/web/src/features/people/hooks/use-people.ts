@@ -32,6 +32,10 @@ export function useUpdateMember(memberId: string) {
   return usePeopleMutation((data: UpdateMemberInput) => api.members.update(memberId, data));
 }
 
+export function useRemoveTwoFactor() {
+  return usePeopleMutation(api.members.removeTwoFactor);
+}
+
 export function useRemoveMember() {
   return usePeopleMutation(api.members.remove);
 }

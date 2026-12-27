@@ -52,6 +52,7 @@ export function PeoplePageContent() {
               <span className="text-sm text-text-muted">
                 {ROLE_LABELS[member.role]}
                 {member.role === UserRole.CLIENT && `, sees ${countProjects(member.projectIds.length)}`}
+                {member.hasTwoFactor && ', two-factor login'}
               </span>
             </div>
             {member.id !== me?.id && (member.role !== UserRole.OWNER || me?.role === UserRole.OWNER) && (

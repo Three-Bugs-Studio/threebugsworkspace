@@ -21,6 +21,19 @@ export async function findSessionEnd(
   return new Date(start + rule.sessionDays * DAY);
 }
 
+/** Whether the studio demands two-factor login from somebody who does not have it. */
+export async function mustTurnOnTwoFactor(
+  db: Prisma.TransactionClient,
+  person: { role: string; organizationId?: string | null; twoFactorEnabledAt?: Date | null },
+): Promise<boolean> {
+  if (!person.organizationId || person.role === UserRole.CLIENT || person.twoFactorEnabledAt) return false;
+  const rule = await db.organization.findUnique({
+    where: { id: person.organizationId },
+    select: { requireTwoFactor: true },
+  });
+  return Boolean(rule?.requireTwoFactor);
+}
+
 /** Refuses an address that the owner does not want in the team. Clients can have any address. */
 export async function assertMayJoinTeam(
   db: Prisma.TransactionClient,

@@ -84,6 +84,8 @@ export interface JwtPayload {
   role: UserRole;
   organizationId?: string | null;
   workspaceId?: string | null;
+  /** The studio demands two-factor login, and this person has not turned it on. */
+  needsTwoFactor?: boolean;
 }
 
 export interface AuthUserResponse {
@@ -118,6 +120,8 @@ export interface StudioPoliciesDto {
   sessionDays: SessionDays | null;
   /** Only addresses of these domains can join the team, such as studio.com. Empty: any address. */
   emailDomains: string[];
+  /** The team can only work after turning on two-factor login. Not for clients and company logins. */
+  requireTwoFactor: boolean;
 }
 
 export const LOCALES = ['en-US', 'en-GB', 'vi-VN', 'de-DE', 'fr-FR', 'ja-JP'] as const;
@@ -126,6 +130,9 @@ export const LOCALES = ['en-US', 'en-GB', 'vi-VN', 'de-DE', 'fr-FR', 'ja-JP'] as
 export interface ProfileDto extends AuthUserResponse {
   timezone: string | null;
   hasPassword: boolean;
+  twoFactor: { isOn: boolean; recoveryCodesLeft: number };
+  /** The studio demands two-factor login. Nothing else works before it is on. */
+  needsTwoFactor: boolean;
   mutedNotifications: NotificationType[];
   emailNotifications: NotificationType[];
   /** One email a day with the own tasks that are due. Clients never get it. */
@@ -133,6 +140,14 @@ export interface ProfileDto extends AuthUserResponse {
   organization: OrganizationSettingsDto | null;
   /** What the studio may use. Without billing on the server it is the biggest plan. */
   plan: Plan;
+}
+
+/** For the app on the phone. */
+export interface TwoFactorStartDto {
+  /** To type in by hand. */
+  secret: string;
+  /** The same with the names of the app and the account, for the picture to scan. */
+  address: string;
 }
 
 /** Asked before something that cannot be undone: the password, or the email address of an account without one. */
@@ -201,6 +216,7 @@ export interface OrganizationMemberDto {
   role: UserRole;
   /** Only filled for clients. Everyone else sees all projects. */
   projectIds: string[];
+  hasTwoFactor: boolean;
 }
 
 export interface PersonDto {

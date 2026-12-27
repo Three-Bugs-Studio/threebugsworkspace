@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { PasswordInput } from '@/components/password-input';
 import { Button, ErrorMessage, Field, inputStyles } from '@threebugs/ui';
 import { useLogin } from '../hooks/use-auth';
+import { LoginCodeForm } from './login-code-form';
 import { OAuthButtons } from './oauth-buttons';
 
 export const LoginForm: React.FC = () => {
   const login = useLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  if (login.data && 'twoFactorRequired' in login.data) return <LoginCodeForm />;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

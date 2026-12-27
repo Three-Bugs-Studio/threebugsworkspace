@@ -11,6 +11,8 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { SsoController } from './sso.controller';
 import { SsoService } from './sso.service';
+import { TwoFactorController } from './two-factor.controller';
+import { TwoFactorService } from './two-factor.service';
 import { JwtStrategy, GoogleStrategy, GithubStrategy } from './strategies';
 import { JwtAuthGuard, RolesGuard, CustomThrottlerGuard } from './guards';
 import { env } from '../../core/env';
@@ -25,12 +27,13 @@ import { env } from '../../core/env';
       signOptions: { expiresIn: '15m' },
     }),
   ],
-  controllers: [SsoController, AuthController],
+  controllers: [SsoController, TwoFactorController, AuthController],
   providers: [
     AuthService,
     AccountService,
     DeleteAccountService,
     SsoService,
+    TwoFactorService,
     MailService,
     EventBusService,
     JwtStrategy,
@@ -40,6 +43,6 @@ import { env } from '../../core/env';
     RolesGuard,
     CustomThrottlerGuard,
   ],
-  exports: [AuthService, JwtAuthGuard, RolesGuard, JwtModule],
+  exports: [AuthService, TwoFactorService, JwtAuthGuard, RolesGuard, JwtModule],
 })
 export class AuthModule {}

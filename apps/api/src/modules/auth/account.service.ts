@@ -50,7 +50,7 @@ export class AccountService {
   async getProfile(userId: string): Promise<ProfileDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { ...PROFILE, passwordHash: true },
+      select: { ...PROFILE, passwordHash: true, twoFactorEnabledAt: true, recoveryCodes: true },
     });
     if (!user) {
       throw new UnauthorizedException('User profile not found');
@@ -61,10 +61,13 @@ export class AccountService {
         where: { id: user.organizationId },
         select: { name: true, locale: true, currency: true, timezone: true, weekStartsOn: true },
       }));
-    const { passwordHash, ...profile } = user;
+    const { passwordHash, twoFactorEnabledAt, recoveryCodes, ...profile } = user;
     return {
       ...profile,
       hasPassword: Boolean(passwordHash),
+      // Whoever gets this far in is not kept out. Only the own profile can say otherwise.
+      needsTwoFactor: false,
+      twoFactor: { isOn: Boolean(twoFactorEnabledAt), recoveryCodesLeft: recoveryCodes.length },
       organization: organization || null,
       // Someone without a studio has nothing to limit.
       plan: user.organizationId ? await this.plans.getPlan(user.organizationId) : Plan.FREE,

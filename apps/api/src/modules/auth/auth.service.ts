@@ -5,9 +5,10 @@ import { createHash, randomBytes, randomUUID } from 'crypto';
 import { Prisma } from '@threebugs/database';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { LoginLogService, LoginWay, Visit } from '../audit';
-import { findSessionEnd } from '../workspace/studio-rules';
+import { findSessionEnd, mustTurnOnTwoFactor } from '../workspace/studio-rules';
 import { RegisterDto, LoginDto } from './dto';
-import { JwtPayload, AuthTokenResult, AuthUserResponse, ProviderProfile } from './types';
+import { TwoFactorService } from './two-factor.service';
+import { JwtPayload, AuthTokenResult, AuthUserResponse, LoginResult, ProviderProfile, SessionUser } from './types';
 import { UserRole } from '@threebugs/types';
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -18,6 +19,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private loginLog: LoginLogService,
+    private twoFactor: TwoFactorService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthTokenResult> {
@@ -80,7 +82,7 @@ export class AuthService {
     return { role: UserRole.OWNER, organizationId: id, workspaceId: workspaces[0].id };
   }
 
-  async login(dto: LoginDto, visit: Visit): Promise<AuthTokenResult> {
+  async login(dto: LoginDto, visit: Visit): Promise<LoginResult> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
@@ -90,14 +92,30 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const result = await this.issueTokens(user);
-    await this.loginLog.succeeded(user, 'password', visit);
-    return result;
+    return this.finishLogin(user, 'password', visit);
   }
 
   /** Google and GitHub. */
-  async loginWithProvider(profile: ProviderProfile, way: LoginWay, visit: Visit): Promise<AuthTokenResult> {
-    const user = await this.findOrCreateUser(profile);
+  async loginWithProvider(profile: ProviderProfile, way: LoginWay, visit: Visit): Promise<LoginResult> {
+    return this.finishLogin(await this.findOrCreateUser(profile), way, visit);
+  }
+
+  /** The second step, for people who turned on two-factor login. */
+  async loginWithCode(step: string, code: string, visit: Visit): Promise<AuthTokenResult> {
+    const { user, way } = await this.twoFactor.readStep(step);
+    if (!(await this.twoFactor.useCode(user, code))) {
+      await this.loginLog.failed(user, visit);
+      throw new UnauthorizedException('This code is not right. Wait for the next one and try again.');
+    }
+    return this.startSession(user, way, visit);
+  }
+
+  /** Whoever turned on two-factor login must enter a code before there is a session. */
+  private async finishLogin(user: SessionUser, way: LoginWay, visit: Visit): Promise<LoginResult> {
+    return user.twoFactorEnabledAt ? { step: this.twoFactor.createStep(user.id, way) } : this.startSession(user, way, visit);
+  }
+
+  private async startSession(user: SessionUser, way: LoginWay, visit: Visit): Promise<AuthTokenResult> {
     const result = await this.issueTokens(user);
     await this.loginLog.succeeded(user, way, visit);
     return result;
@@ -163,16 +181,11 @@ export class AuthService {
    * With an end, the session comes from the company login and refreshing does not go beyond it.
    * The rule of the studio can end it earlier, counted from the login.
    */
-  async issueTokens(user: {
-    id: string;
-    email: string;
-    name: string;
-    role: any;
-    avatarUrl?: string | null;
-    organizationId?: string | null;
-    workspaceId?: string | null;
-    createdAt: Date;
-  }, sessionEndsAt: Date | null = null, loggedInAt: Date | null = new Date()): Promise<AuthTokenResult> {
+  async issueTokens(
+    user: SessionUser,
+    sessionEndsAt: Date | null = null,
+    loggedInAt: Date | null = new Date(),
+  ): Promise<AuthTokenResult> {
     if (!sessionEndsAt) await this.assertNoCompanyLogin(user);
     const ruleEndsAt = await findSessionEnd(this.prisma, user, loggedInAt);
     if (ruleEndsAt && ruleEndsAt <= new Date()) {
@@ -184,6 +197,8 @@ export class AuthService {
       role: user.role as unknown as UserRole,
       organizationId: user.organizationId,
       workspaceId: user.workspaceId,
+      // The company asks for its own second step.
+      ...(!sessionEndsAt && (await mustTurnOnTwoFactor(this.prisma, user)) && { needsTwoFactor: true }),
     };
 
     const accessToken = this.jwtService.sign(payload);
@@ -219,16 +234,7 @@ export class AuthService {
     }
   }
 
-  private mapUserToResponse(user: {
-    id: string;
-    email: string;
-    name: string;
-    role: any;
-    avatarUrl?: string | null;
-    organizationId?: string | null;
-    workspaceId?: string | null;
-    createdAt: Date;
-  }): AuthUserResponse {
+  private mapUserToResponse(user: SessionUser): AuthUserResponse {
     return {
       id: user.id,
       email: user.email,
