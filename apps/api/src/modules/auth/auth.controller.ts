@@ -19,7 +19,7 @@ import { env } from '../../core/env';
 import { AccountService } from './account.service';
 import { AuthService } from './auth.service';
 import { DeleteAccountService } from './delete-account.service';
-import { clearAuthCookies, setAuthCookies } from './auth-cookies';
+import { clearAuthCookies, setAuthCookies, setLoginStep } from './auth-cookies';
 import {
   RegisterDto,
   LoginDto,
@@ -31,8 +31,8 @@ import {
   ResetPasswordDto,
   UpdateProfileDto,
 } from './dto';
-import { Public, CurrentUser, ThrottleAuth } from './decorators';
-import { AuthTokenResult } from './types';
+import { AllowWithoutTwoFactor, Public, CurrentUser, ThrottleAuth } from './decorators';
+import { AuthTokenResult, JwtPayload, LoginResult } from './types';
 import { SkipAudit } from '../audit';
 
 @ApiTags('Auth & Security')
@@ -70,8 +70,12 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<Omit<AuthTokenResult, 'refreshToken'>> {
+  ): Promise<Omit<AuthTokenResult, 'refreshToken'> | { twoFactorRequired: true }> {
     const result = await this.authService.login(dto, req);
+    if ('step' in result) {
+      setLoginStep(res, result.step);
+      return { twoFactorRequired: true };
+    }
     setAuthCookies(res, result);
     return { accessToken: result.accessToken, user: result.user };
   }
@@ -95,6 +99,7 @@ export class AuthController {
     return { accessToken: result.accessToken, user: result.user };
   }
 
+  @AllowWithoutTwoFactor()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
@@ -112,6 +117,7 @@ export class AuthController {
     return { message: 'Logged out successfully' };
   }
 
+  @AllowWithoutTwoFactor()
   @Post('logout-everywhere')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
@@ -121,11 +127,12 @@ export class AuthController {
     clearAuthCookies(res);
   }
 
+  @AllowWithoutTwoFactor()
   @Get('me')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Fetch authenticated user profile' })
-  async getMe(@CurrentUser('sub') userId: string) {
-    return this.accountService.getProfile(userId);
+  async getMe(@CurrentUser() { sub, needsTwoFactor }: JwtPayload) {
+    return { ...(await this.accountService.getProfile(sub)), needsTwoFactor: Boolean(needsTwoFactor) };
   }
 
   @Patch('me')
@@ -215,9 +222,7 @@ export class AuthController {
     @Req() req: Request & { user?: any },
     @Res() res: Response,
   ) {
-    const result = await this.authService.loginWithProvider(req.user, 'Google', req);
-    setAuthCookies(res, result);
-    return res.redirect(`${env.FRONTEND_URL}/dashboard`);
+    this.openWebsite(res, await this.authService.loginWithProvider(req.user, 'Google', req));
   }
 
   @Public()
@@ -236,7 +241,15 @@ export class AuthController {
     @Req() req: Request & { user?: any },
     @Res() res: Response,
   ) {
-    const result = await this.authService.loginWithProvider(req.user, 'GitHub', req);
+    this.openWebsite(res, await this.authService.loginWithProvider(req.user, 'GitHub', req));
+  }
+
+  /** After Google or GitHub: into the app, or to the page that asks for the code. */
+  private openWebsite(res: Response, result: LoginResult) {
+    if ('step' in result) {
+      setLoginStep(res, result.step);
+      return res.redirect(`${env.FRONTEND_URL}/login?step=code`);
+    }
     setAuthCookies(res, result);
     return res.redirect(`${env.FRONTEND_URL}/dashboard`);
   }
