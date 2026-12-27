@@ -11,6 +11,12 @@ export interface AuthUserResponse {
   createdAt: Date;
 }
 
+/** What a session needs to know about its person. */
+export type SessionUser = Omit<AuthUserResponse, 'role'> & { role: string; twoFactorEnabledAt?: Date | null };
+
+/** A session, or proof of the first step when a code must follow. */
+export type LoginResult = AuthTokenResult | { step: string };
+
 export interface AuthTokenResult {
   accessToken: string;
   refreshToken: string;
