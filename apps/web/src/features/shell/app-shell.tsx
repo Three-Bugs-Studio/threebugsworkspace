@@ -9,6 +9,7 @@ import { useCanEdit, useLogout, useMe } from '@/features/auth';
 // Not from the index: the page in there needs this frame.
 import { useChatRooms } from '@/features/chat/hooks/use-chat';
 import { DeleteAccountSection } from '@/features/settings/components/delete-account-section';
+import { GuideCard } from '@/features/guide';
 import { NeedsTwoFactor } from './needs-two-factor';
 import { NoStudio } from './no-studio';
 import { PhoneNav } from './phone-nav';
@@ -82,7 +83,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className="mx-auto max-w-7xl">
           {me.organizationId ? (
-            children
+            <>
+              {children}
+              <GuideCard me={me} />
+            </>
           ) : (
             <div className="max-w-xl space-y-6">
               <NoStudio email={me.email} />
