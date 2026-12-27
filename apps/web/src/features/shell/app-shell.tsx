@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { ApiError } from '@threebugs/sdk';
 import { buttonStyles, cn, ErrorMessage, Loading } from '@threebugs/ui';
@@ -8,6 +9,7 @@ import { useCanEdit, useLogout, useMe } from '@/features/auth';
 // Not from the index: the page in there needs this frame.
 import { useChatRooms } from '@/features/chat/hooks/use-chat';
 import { DeleteAccountSection } from '@/features/settings/components/delete-account-section';
+import { NeedsTwoFactor } from './needs-two-factor';
 import { NoStudio } from './no-studio';
 import { PhoneNav } from './phone-nav';
 import { Sidebar } from './sidebar';
@@ -18,10 +20,11 @@ const SMALL_KEY = 'small-sidebar';
 /** The frame around every page that needs a login. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: me, error, refetch } = useMe();
   const logout = useLogout();
   const links = useNavLinks();
-  const { data: rooms } = useChatRooms(useCanEdit());
+  const { data: rooms } = useChatRooms(useCanEdit() && !me?.needsTwoFactor);
   const unread = rooms?.reduce((sum, room) => sum + room.unread, 0) ?? 0;
   // The server never draws the sidebar, so reading the browser's storage here is safe.
   const [isSmall, setIsSmall] = useState(
@@ -43,6 +46,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </main>
     );
+  }
+
+  if (me.needsTwoFactor) {
+    // Everything was refused until now, so all of it has to load again.
+    return <NeedsTwoFactor me={me} onDone={() => queryClient.invalidateQueries()} />;
   }
 
   const toggleSmall = () => {
