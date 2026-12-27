@@ -141,9 +141,9 @@ describe('rules of the studio', () => {
 
   it('are for owners, on every plan, and checked', async () => {
     await db.organization.update({ where: { id: owner.studio }, data: { plan: 'FREE' } });
-    expect((await asOwner('GET', '/organizations/policies')).body).toEqual({ sessionDays: null, emailDomains: [] });
+    expect((await asOwner('GET', '/organizations/policies')).body).toEqual({ sessionDays: null, emailDomains: [], requireTwoFactor: false });
     const saved = await setRules({ sessionDays: 7, emailDomains: [' Example.com ', 'example.com'] });
-    expect([saved.status, saved.body]).toEqual([200, { sessionDays: 7, emailDomains: ['example.com'] }]);
+    expect([saved.status, saved.body]).toEqual([200, { sessionDays: 7, emailDomains: ['example.com'], requireTwoFactor: false }]);
     expect((await readLog('savePolicies'))[0].changes).toEqual({
       sessionDays: { from: null, to: 7 }, emailDomains: { from: [], to: ['example.com'] },
     });
