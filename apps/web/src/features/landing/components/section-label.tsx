@@ -1,8 +1,9 @@
 import React from 'react';
 
+/** The small line above a heading. */
 export const SectionLabel = ({ children }: { children: React.ReactNode }) => (
-  <p className="flex w-fit items-center gap-2 rounded-full border border-line bg-bg-card px-3.5 py-1.5 font-mono text-xs uppercase tracking-widest text-text-muted">
-    <span aria-hidden className="h-1.5 w-1.5 bg-brand-orange" />
+  <p className="flex items-center gap-3 whitespace-nowrap font-mono text-xs uppercase tracking-widest sm:tracking-[0.25em] text-brand-orange">
     {children}
+    <span aria-hidden className="h-px w-12 bg-line" />
   </p>
 );
