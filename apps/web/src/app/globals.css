@@ -102,53 +102,51 @@ body {
   color: #090909;
 }
 
-/* Orange corner marks from the main site */
-.corner-brackets::before,
-.corner-brackets::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 0 solid #FF6A00;
-  pointer-events: none;
+/* The raised look of the main site: a button whose left and bottom side show its depth. */
+.btn-raised {
+  --depth: 6px;
+  --side: #FF6A00;
+  border: solid color-mix(in srgb, currentColor 50%, transparent);
+  border-width: 1px 1px var(--depth) var(--depth);
+  border-left-color: var(--side);
+  border-bottom-color: var(--side);
+  box-shadow: inset 2px -2px 0 var(--bg-dark);
+  clip-path: polygon(var(--depth) 0, 100% 0, 100% calc(100% - var(--depth)), calc(100% - var(--depth)) 100%, 0 100%, 0 var(--depth));
 }
 
-.corner-brackets::before {
-  top: 0;
-  left: 0;
-  border-width: 2px 0 0 2px;
+.btn-raised:hover,
+.btn-raised.bg-brand-orange {
+  --side: var(--text-light);
 }
 
-.corner-brackets::after {
-  right: 0;
-  bottom: 0;
-  border-width: 0 2px 2px 0;
+.btn-raised.bg-brand-orange:hover {
+  --side: #FF6A00;
+  background-color: var(--text-light);
+  color: var(--bg-dark);
 }
 
-/* The plate behind the name in the logo. It fades out to the right. */
-.name-plate::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border: 1px solid #FF6A00;
-  background: linear-gradient(135deg, #FF6A00 4.95px, rgba(255, 106, 0, 0.22) 4.95px);
-  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%, 0 6px);
-  mask: linear-gradient(to right, #000, transparent);
+/* The cut corners also hide an outline outside the button. */
+.btn-raised:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -5px;
 }
 
-/* A button without its top left corner. The gradient draws the missing edge. */
-.cut-corner {
-  background-image: linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--field) calc(50% - 0.75px), var(--field) calc(50% + 0.75px), transparent calc(50% + 0.75px));
-  background-size: 10px 10px;
-  background-repeat: no-repeat;
-  background-origin: border-box;
-  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+/* A raised card. The quiet one is for cards in a group. */
+.block-raised {
+  border: 2px solid var(--text-light);
+  box-shadow: -8px 8px 0 var(--side, #FF6A00);
 }
 
-/* The cut also hides an outline outside the button. */
-.cut-corner:focus-visible {
-  outline-offset: -4px;
+.block-quiet {
+  --side: color-mix(in srgb, #FF6A00 35%, var(--bg-dark));
+}
+
+/* The floor that the cubes stand on. It fades out at the bottom. */
+.iso-grid {
+  --grid-line: color-mix(in srgb, var(--text-light) 7%, transparent);
+  background-image: repeating-linear-gradient(30deg, var(--grid-line) 0 1px, transparent 1px 48px),
+                    repeating-linear-gradient(150deg, var(--grid-line) 0 1px, transparent 1px 48px);
+  mask: linear-gradient(#000 20%, transparent 85%);
 }
 
 /* Custom grid patterns */
@@ -266,12 +264,6 @@ select {
   border-color: var(--focus);
   box-shadow: 0 1px 0 var(--focus);
   outline: none;
-}
-
-/* The grid of the homepage fades out, with a warm light at the top. */
-.hero-grid {
-  background-color: rgba(255, 106, 0, 0.12);
-  mask: radial-gradient(70% 36rem at 70% 0, #000, transparent);
 }
 
 /* A soft light over the grid, behind the greeting. */
