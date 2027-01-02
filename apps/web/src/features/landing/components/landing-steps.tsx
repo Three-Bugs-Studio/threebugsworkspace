@@ -9,17 +9,17 @@ const STEPS = [
 
 export function LandingSteps() {
   return (
-    <section id="how-it-works" className="scroll-mt-16">
+    <section id="how-it-works" className="scroll-mt-16 border-t border-line">
       <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 md:py-28">
         <SectionLabel>How it works</SectionLabel>
         <h2 className="mt-6 text-4xl font-semibold leading-tight tracking-tight md:text-5xl">
-          Ready in <span className="text-zinc-400">three steps.</span>
+          Ready in <span className="text-brand-orange">three steps.</span>
         </h2>
         <ol className="mt-12 grid gap-12 md:grid-cols-3 md:gap-10">
           {STEPS.map((step, index) => (
             <li key={step.title}>
               <span aria-hidden className="flex items-center gap-4 font-mono text-sm">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-brand-orange text-brand-orange">
+                <span className="grid h-10 w-10 shrink-0 place-items-center border border-brand-orange bg-brand-orange/10 text-brand-orange">
                   {index + 1}
                 </span>
                 <span className="h-px flex-1 bg-line" />

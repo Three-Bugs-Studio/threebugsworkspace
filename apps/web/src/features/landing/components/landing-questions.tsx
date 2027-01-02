@@ -1,5 +1,5 @@
 import React from 'react';
-import { CaretDownIcon } from '@phosphor-icons/react/ssr';
+import { PlusIcon } from '@phosphor-icons/react/ssr';
 import { SectionLabel } from './section-label';
 
 const QUESTIONS = [
@@ -29,17 +29,23 @@ export function LandingQuestions() {
           <SectionLabel>Questions</SectionLabel>
           <h2 className="mt-6 text-4xl font-semibold leading-tight tracking-tight md:text-5xl">
             Good to know
-            <span className="block text-zinc-400">before you start.</span>
+            <span className="block text-brand-orange">before you start.</span>
           </h2>
         </div>
-        <div className="divide-y divide-line border-y border-line">
-          {QUESTIONS.map(({ question, answer }) => (
-            <details key={question} className="group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+        <div className="space-y-3">
+          {QUESTIONS.map(({ question, answer }, index) => (
+            <details key={question} className="group border border-line bg-bg-card open:border-brand-orange/50">
+              <summary className="flex cursor-pointer list-none items-center gap-4 p-5 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+                <span aria-hidden className="border border-brand-orange/30 bg-brand-orange/10 px-2.5 py-1 font-mono text-xs text-brand-orange">
+                  0{index + 1}
+                </span>
                 {question}
-                <CaretDownIcon aria-hidden className="h-5 w-5 shrink-0 text-text-muted transition-transform group-open:rotate-180" />
+                <PlusIcon
+                  aria-hidden
+                  className="ml-auto h-8 w-8 shrink-0 border border-line p-2 transition-transform group-open:rotate-45 group-open:border-transparent group-open:bg-brand-orange group-open:text-black"
+                />
               </summary>
-              <p className="max-w-lg pb-6 leading-relaxed text-text-muted">{answer}</p>
+              <p className="max-w-lg px-5 pb-6 leading-relaxed text-text-muted">{answer}</p>
             </details>
           ))}
         </div>

@@ -2,8 +2,9 @@ import React from 'react';
 import Link from 'next/link';
 import { CheckCircleIcon, InfinityIcon, MinusIcon } from '@phosphor-icons/react/ssr';
 import { ALL_PLANS, Extra, Plan, PLANS } from '@threebugs/types';
-import { buttonStyles, cn } from '@threebugs/ui';
+import { cn } from '@threebugs/ui';
 import { formatLimit } from '@/features/billing/format-limit';
+import { raisedButton } from '../button-styles';
 import { SectionLabel } from './section-label';
 
 const TEXTS: Record<Plan, string> = {
@@ -69,39 +70,36 @@ export function LandingPricing() {
         <SectionLabel>Pricing</SectionLabel>
         <h2 className="mt-6 text-4xl font-semibold leading-tight tracking-tight md:text-5xl">
           Free to use.
-          <span className="block text-zinc-400">Pay when you grow.</span>
+          <span className="block text-brand-orange">Pay when you grow.</span>
         </h2>
         <p className="mt-5 max-w-lg leading-relaxed text-text-muted">
           One price for the whole studio, however big your team is. You never pay for a client.
         </p>
 
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid gap-7 pl-2 sm:grid-cols-2 lg:grid-cols-4">
           {ALL_PLANS.map((plan) => {
             const { name, price, maxProjects } = PLANS[plan];
             const isMain = plan === Plan.PRO;
             return (
               <article
                 key={name}
-                className={cn(
-                  'flex flex-col rounded-2xl border p-6',
-                  isMain ? 'border-transparent bg-text-light text-bg-dark shadow-2xl' : 'border-line bg-bg-card',
-                )}
+                className={cn('block-raised flex flex-col bg-bg-card p-5', !isMain && 'block-quiet')}
               >
                 <div className="flex min-h-6 items-center justify-between gap-2">
                   <h3 className="text-lg font-semibold">{name}</h3>
                   {plan !== Plan.FREE && (
-                    <span className="whitespace-nowrap rounded-full bg-brand-orange px-2.5 py-1 text-xs font-semibold text-black">
+                    <span className="whitespace-nowrap bg-brand-orange px-2 py-1 text-xs font-semibold text-black">
                       Coming soon
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-sm opacity-75">{TEXTS[plan]}</p>
+                <p className="mt-1 text-sm text-text-muted">{TEXTS[plan]}</p>
                 <p className="mt-8">
                   <span className="text-5xl font-semibold tracking-tight">${price}</span>
-                  <span className="text-sm opacity-75"> / month</span>
+                  <span className="text-sm text-text-muted"> / month</span>
                 </p>
                 <p className="mb-6 mt-3 text-sm font-medium">{formatLimit(maxProjects)}</p>
-                <Link href="/register" className={cn(buttonStyles(isMain ? 'primary' : 'secondary'), 'mt-auto')}>
+                <Link href="/register" className={`${raisedButton(isMain ? 'primary' : 'secondary')} mt-auto`}>
                   Start free
                 </Link>
               </article>
