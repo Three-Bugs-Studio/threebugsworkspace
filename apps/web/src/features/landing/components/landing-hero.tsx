@@ -1,57 +1,57 @@
 import React from 'react';
 import Link from 'next/link';
-import { buttonStyles } from '@threebugs/ui';
 import askDark from '../screens/ask-dark.webp';
 import askLight from '../screens/ask-light.webp';
 import dashboardDark from '../screens/dashboard-dark.webp';
 import dashboardLight from '../screens/dashboard-light.webp';
 import phoneDark from '../screens/phone-dark.webp';
 import phoneLight from '../screens/phone-light.webp';
+import { raisedButton } from '../button-styles';
+import { Cube } from './cube';
 import { Screen } from './screen';
 import { SectionLabel } from './section-label';
 
 export function LandingHero() {
   return (
     <section className="relative isolate overflow-hidden">
-      <div aria-hidden className="hero-grid swiss-grid absolute inset-0 -z-10" />
+      <div aria-hidden className="iso-grid absolute inset-0 -z-10" />
       <div className="mx-auto max-w-6xl px-5 pb-20 pt-14 sm:px-8 md:pb-28 md:pt-20">
-        <div className="flex flex-col items-center text-center">
+        <div className="relative">
+          <Cube className="absolute -top-4 right-0 w-36 max-lg:hidden" />
+          <Cube isOrange className="absolute bottom-16 right-[22%] w-20 max-lg:hidden" />
+          <Cube className="absolute bottom-0 right-[4%] w-12 max-lg:hidden" />
           <SectionLabel>For studios and their clients</SectionLabel>
-          <h1 className="mt-6 text-balance text-[2.75rem] font-semibold leading-[1.08] tracking-tight sm:text-5xl md:text-7xl">
+          <h1 className="mt-8 text-balance text-[2.75rem] font-semibold leading-[1.04] tracking-tighter sm:text-6xl md:text-7xl lg:text-[5rem]">
             You run the project.
-            <span className="block text-zinc-400">Your client sees it move.</span>
+            <span className="block text-brand-orange">Your client sees it move.</span>
           </h1>
-          <p className="mt-6 max-w-xl text-pretty text-lg leading-relaxed text-text-muted">
+          <p className="mt-8 max-w-xl text-pretty text-lg leading-relaxed text-text-muted">
             One board for your team. One clear view for your client. Fewer “any news?” messages for everybody.
           </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/register" className={buttonStyles('primary', 'lg')}>
+          <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4">
+            <Link href="/register" className={raisedButton()}>
               Create your workspace
             </Link>
-            <a href="#studios" className={buttonStyles('secondary', 'lg')}>
-              Look inside
+            <a
+              href="#studios"
+              className="py-3 font-mono text-xs uppercase tracking-widest underline decoration-brand-orange underline-offset-8 hover:text-brand-orange"
+            >
+              Look inside →
             </a>
           </div>
         </div>
 
-        <div className="relative mt-14 md:mt-20">
-          <div className="overflow-hidden rounded-2xl border border-line bg-bg-card p-2 shadow-2xl">
-            <div aria-hidden className="flex gap-1.5 px-2 pb-3 pt-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-brand-orange" />
-              <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
-              <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
-            </div>
-            <div className="overflow-hidden rounded-xl border border-line">
-              {/* On a phone the whole screen would be too small to read, so it shows the part next to the menu. */}
-              <Screen
-                dark={dashboardDark}
-                light={dashboardLight}
-                alt="The dashboard of a studio: finished tasks per day, a calendar with due dates, what waits for an answer, tasks by status and the progress of each project."
-                sizes="(max-width: 640px) 56rem, (max-width: 1152px) 100vw, 1100px"
-                priority
-                className="max-sm:-ml-[11.2rem] max-sm:w-[56rem] max-sm:max-w-none"
-              />
-            </div>
+        <div className="relative mt-16 pl-2 md:mt-20">
+          <div className="block-raised overflow-hidden bg-bg-card">
+            {/* On a phone the whole screen would be too small to read, so it shows the part next to the menu. */}
+            <Screen
+              dark={dashboardDark}
+              light={dashboardLight}
+              alt="The dashboard of a studio: finished tasks per day, a calendar with due dates, what waits for an answer, tasks by status and the progress of each project."
+              sizes="(max-width: 640px) 56rem, (max-width: 1152px) 100vw, 1100px"
+              priority
+              className="max-sm:-ml-[11.2rem] max-sm:w-[56rem] max-sm:max-w-none"
+            />
           </div>
           <Screen
             dark={askDark}
