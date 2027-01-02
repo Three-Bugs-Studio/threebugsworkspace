@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { buttonStyles } from '@threebugs/ui';
+import { raisedButton } from './button-styles';
 import { LandingClients } from './components/landing-clients';
 import { LandingConnections } from './components/landing-connections';
 import { LandingFooter } from './components/landing-footer';
@@ -24,13 +24,13 @@ export function LandingPageContent() {
         <LandingPricing />
         <LandingQuestions />
         <section className="relative isolate overflow-hidden border-t border-line">
-          <div aria-hidden className="dashboard-glow absolute inset-0 -z-10" />
+          <div aria-hidden className="iso-grid absolute inset-0 -z-10" />
           <div className="mx-auto flex max-w-6xl flex-col items-start gap-8 px-5 py-20 sm:px-8 md:flex-row md:items-end md:justify-between md:py-28">
             <h2 className="text-4xl font-semibold leading-tight tracking-tight md:text-5xl">
               Start with one project.
-              <span className="block text-zinc-400">See how it feels.</span>
+              <span className="block text-brand-orange">See how it feels.</span>
             </h2>
-            <Link href="/register" className={buttonStyles('primary', 'lg')}>
+            <Link href="/register" className={raisedButton()}>
               Create your workspace
             </Link>
           </div>
