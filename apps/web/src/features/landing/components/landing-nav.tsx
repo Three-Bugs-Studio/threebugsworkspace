@@ -3,9 +3,9 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRightIcon, ListIcon, XIcon } from '@phosphor-icons/react/ssr';
-import { Logo } from '@/components/logo';
 import { Wordmark } from '@/components/wordmark';
 import { CONTACT_EMAIL, GITHUB_URL, PAGE_LINKS, SOURCE_URL, STUDIO_URL } from '../links';
+import { raisedButton } from '../button-styles';
 import { ThemeSwitch } from './theme-switch';
 
 const CARDS = [
@@ -49,8 +49,7 @@ export function LandingNav() {
     <header className="sticky top-0 z-50 border-b border-line bg-bg-dark/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
         <Link href="/" aria-label="Three Bugs Workspace, home" className="flex h-11 items-center gap-3">
-          <Logo className="h-9 w-14 md:hidden" />
-          <Wordmark className="hidden md:inline-flex" />
+          <Wordmark nameClassName="max-md:hidden" />
         </Link>
         <div className="flex items-center gap-2 md:gap-3">
           <Link href="/login" className={`${mono} flex h-10 items-center rounded-sm px-2 text-text-muted hover:text-text-light`}>
@@ -60,7 +59,7 @@ export function LandingNav() {
           <button
             type="button"
             {...popoverButton}
-            className={`${mono} cut-corner inline-flex h-10 items-center gap-2 border border-field bg-bg-card px-3 hover:border-text-light md:px-4`}
+            className={`${mono} btn-raised inline-flex h-11 items-center gap-2 bg-bg-card px-3 md:px-4`}
           >
             <span aria-hidden className="h-2 w-2 bg-brand-orange" />
             {isOpen ? 'Close' : 'Menu'}
@@ -72,7 +71,7 @@ export function LandingNav() {
           </button>
           <Link
             href="/register"
-            className={`${mono} hidden h-10 items-center gap-2 rounded-sm bg-brand-orange px-5 font-bold text-black hover:bg-orange-400 lg:inline-flex`}
+            className={`${raisedButton()} min-h-11 px-5 max-lg:hidden`}
           >
             Get started
             <ArrowUpRightIcon aria-hidden weight="bold" className="h-3.5 w-3.5" />
