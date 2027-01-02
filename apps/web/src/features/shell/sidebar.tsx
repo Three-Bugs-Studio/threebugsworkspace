@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { SidebarSimpleIcon } from '@phosphor-icons/react/ssr';
 import { ProfileDto } from '@threebugs/types';
 import { cn, ErrorMessage } from '@threebugs/ui';
-import { Logo } from '@/components/logo';
+import { Wordmark } from '@/components/wordmark';
 import { useLogout } from '@/features/auth';
 import { NotificationBell } from '@/features/notifications';
 import { iconStyles, itemStyles, LogoutButton, NavItem, NavLabel, Person } from './nav-items';
@@ -29,12 +29,11 @@ export function Sidebar({ me, work, studio, account, isActive, unread, logout, i
       <div
         className={cn(
           'flex items-center justify-between gap-2 md:mb-4',
-          isSmall ? 'md:flex-col' : 'md:pl-3',
+          isSmall ? 'md:flex-col' : 'md:pl-1.5',
         )}
       >
-        <Link href="/dashboard" className="flex h-11 items-center gap-2 font-bold">
-          <Logo className="h-7 w-10 shrink-0" />
-          <span className={cn('whitespace-nowrap', isSmall && 'md:sr-only')}>Three Bugs</span>
+        <Link href="/dashboard" className="flex h-11 items-center">
+          <Wordmark className="gap-2" nameClassName={cn('text-xs tracking-normal', isSmall && 'md:sr-only')} />
         </Link>
         {me.organizationId && <NotificationBell />}
       </div>
