@@ -34,7 +34,7 @@ export function LandingFooter() {
   return (
     <footer className="border-t border-line">
       <div className="mx-auto max-w-6xl px-5 pb-10 pt-16 sm:px-8 md:pt-24">
-        <div className="grid gap-12 border-b border-line pb-16 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+        <div className="grid gap-12 pb-12 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
           <div className="sm:col-span-2 lg:col-span-1">
             <Wordmark />
             <p className="mt-6 max-w-sm text-xl leading-relaxed text-text-muted">
@@ -62,14 +62,14 @@ export function LandingFooter() {
           </nav>
           <div>
             <h2 className={`${heading} text-text-muted`}>{'// Connect'}</h2>
-            <ul className="mt-5 grid w-fit grid-cols-4 gap-3 rounded-md border border-line bg-bg-card p-3">
+            <ul className="mt-5 grid w-fit grid-cols-4 gap-3 border border-line bg-bg-card p-3">
               {CONTACTS.map(({ href, label, Icon }) => (
                 <li key={href}>
                   <a
                     href={href}
                     aria-label={label}
                     title={label}
-                    className="grid h-11 w-11 place-items-center rounded-sm border border-line bg-bg-dark hover:border-brand-orange hover:bg-brand-orange hover:text-black"
+                    className="grid h-11 w-11 place-items-center border border-line bg-bg-dark hover:border-brand-orange hover:bg-brand-orange hover:text-black"
                   >
                     <Icon aria-hidden weight="fill" className="h-5 w-5" />
                   </a>
@@ -82,6 +82,9 @@ export function LandingFooter() {
             </a>
           </div>
         </div>
+        <p aria-hidden className="@container overflow-hidden border-b border-line pb-4">
+          <span className="block whitespace-nowrap text-[19cqw] font-semibold leading-[1.1] tracking-tighter">Three Bugs</span>
+        </p>
         <div className="flex flex-col gap-6 pt-8 font-mono text-xs uppercase tracking-wider text-text-muted lg:flex-row lg:items-center lg:justify-between">
           <p>&copy; {new Date().getFullYear()} Three Bugs Studio &middot; Ho Chi Minh City</p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -96,7 +99,7 @@ export function LandingFooter() {
             </Link>
             <a
               href="#top"
-              className="flex items-center gap-2 rounded-sm border border-line bg-bg-card px-3.5 py-2.5 text-text-light hover:border-brand-orange"
+              className="btn-raised flex items-center gap-2 bg-bg-card px-4 py-2.5 text-text-light"
             >
               Back to top
               <ArrowUpIcon aria-hidden className="h-3 w-3 text-brand-orange" />
